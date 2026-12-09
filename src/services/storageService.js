@@ -257,6 +257,16 @@ export async function pullFromCloud() {
   if (tRes.error) throw tRes.error;
 
   const localFallback = loadLocalState();
+  const isCloudEmpty =
+    (!bRes.data || bRes.data.length === 0) &&
+    (!pRes.data || pRes.data.length === 0) &&
+    (!tRes.data || tRes.data.length === 0);
+
+  if (isCloudEmpty) {
+    await pushAllToCloud(localFallback);
+    return localFallback;
+  }
+
   const branches = bRes.data?.length ? bRes.data : localFallback.branches;
   const products = pRes.data?.length ? pRes.data.map(fromDbProduct) : localFallback.products;
   const stocks = sRes.data?.length ? {} : { ...localFallback.stocks };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Building2,
@@ -39,6 +39,17 @@ export default function BranchesCloudModal({
   const [ownerPassword, setOwnerPassword] = useState(authConfig?.ownerPassword || '');
   const [cashierPassword, setCashierPassword] = useState(authConfig?.cashierPassword || '');
   const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setUrl(cloudConfig?.url || '');
+    setAnonKey(cloudConfig?.anonKey || '');
+    setOwnerName(authConfig?.ownerName || 'Om Andri (Owner)');
+    setCashierName(authConfig?.cashierName || 'Kasir Toko');
+    setOwnerPassword(authConfig?.ownerPassword || '');
+    setCashierPassword(authConfig?.cashierPassword || '');
+    setMsg('');
+  }, [isOpen, cloudConfig, authConfig]);
 
   if (!isOpen) return null;
 
