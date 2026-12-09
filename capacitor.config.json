@@ -1,0 +1,9 @@
+{
+  "appId": "com.suburmakmur.pos",
+  "appName": "Kasir Subur Makmur",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}

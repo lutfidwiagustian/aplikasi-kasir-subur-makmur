@@ -1,0 +1,371 @@
+import { createClient } from '@supabase/supabase-js';
+import {
+  INITIAL_BRANCHES,
+  INITIAL_PRODUCTS,
+  createInitialStocks,
+  createSampleTransactions,
+} from '../data/initialProducts';
+
+const STORAGE_KEYS = {
+  PRODUCTS: 'sm_pos_products_v1',
+  BRANCHES: 'sm_pos_branches_v1',
+  STOCKS: 'sm_pos_stocks_v1',
+  TRANSACTIONS: 'sm_pos_transactions_v2',
+  CLOUD_CONFIG: 'sm_pos_cloud_config_v1',
+  SESSION: 'sm_pos_session_v1',
+  AUTH_CONFIG: 'sm_pos_auth_config_v1',
+};
+
+export const DEFAULT_AUTH_CONFIG = {
+  ownerPassword: 'owner123',
+  cashierPassword: 'kasir123',
+  ownerName: 'Om Andri (Owner)',
+  cashierName: 'Kasir Toko',
+};
+
+function readJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.warn('Gagal menyimpan ke localStorage:', err);
+  }
+}
+
+export function getCloudConfig() {
+  const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+  const saved = readJson(STORAGE_KEYS.CLOUD_CONFIG, null);
+  if (saved?.url && saved?.anonKey) return saved;
+  if (envUrl && envKey) return { url: envUrl, anonKey: envKey };
+  return { url: '', anonKey: '' };
+}
+
+export function saveCloudConfig(config) {
+  writeJson(STORAGE_KEYS.CLOUD_CONFIG, config);
+}
+
+export function getSupabaseClient() {
+  const cfg = getCloudConfig();
+  if (!cfg.url || !cfg.anonKey) return null;
+  try {
+    return createClient(cfg.url, cfg.anonKey);
+  } catch {
+    return null;
+  }
+}
+
+export function loadLocalState() {
+  let branches = readJson(STORAGE_KEYS.BRANCHES, null);
+  let products = readJson(STORAGE_KEYS.PRODUCTS, null);
+  let stocks = readJson(STORAGE_KEYS.STOCKS, null);
+  let transactions = readJson(STORAGE_KEYS.TRANSACTIONS, null);
+
+  if (!branches || !branches.length) {
+    branches = INITIAL_BRANCHES;
+    writeJson(STORAGE_KEYS.BRANCHES, branches);
+  }
+  if (!products || !products.length) {
+    products = INITIAL_PRODUCTS;
+    writeJson(STORAGE_KEYS.PRODUCTS, products);
+  }
+  if (!stocks) {
+    stocks = createInitialStocks(branches, products);
+    writeJson(STORAGE_KEYS.STOCKS, stocks);
+  }
+  try {
+    localStorage.removeItem('sm_pos_transactions_v1');
+  } catch {
+    // ignore
+  }
+  if (!transactions) {
+    transactions = createSampleTransactions(products);
+    writeJson(STORAGE_KEYS.TRANSACTIONS, transactions);
+  }
+
+  return { branches, products, stocks, transactions };
+}
+
+export function saveLocalState({ branches, products, stocks, transactions }) {
+  if (branches) writeJson(STORAGE_KEYS.BRANCHES, branches);
+  if (products) writeJson(STORAGE_KEYS.PRODUCTS, products);
+  if (stocks) writeJson(STORAGE_KEYS.STOCKS, stocks);
+  if (transactions) writeJson(STORAGE_KEYS.TRANSACTIONS, transactions);
+}
+
+export function loadSession() {
+  return readJson(STORAGE_KEYS.SESSION, {
+    isAuthenticated: false,
+    role: 'cashier', // 'owner' | 'cashier'
+    userName: 'Kasir Toko',
+    branchId: 'pusat',
+  });
+}
+
+export function saveSession(session) {
+  writeJson(STORAGE_KEYS.SESSION, session);
+}
+
+export function loadAuthConfig() {
+  const saved = readJson(STORAGE_KEYS.AUTH_CONFIG, null);
+  return {
+    ...DEFAULT_AUTH_CONFIG,
+    ...(saved || {}),
+  };
+}
+
+export function saveAuthConfig(config) {
+  const next = { ...DEFAULT_AUTH_CONFIG, ...config };
+  writeJson(STORAGE_KEYS.AUTH_CONFIG, next);
+  return next;
+}
+
+export async function syncAuthConfigToCloud(config) {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('app_settings').upsert({
+      id: 'auth_config',
+      data: config,
+      updated_at: new Date().toISOString(),
+    });
+  } catch {
+    // Abaikan jika tabel app_settings belum dibuat di Supabase
+  }
+}
+
+export async function pullAuthConfigFromCloud() {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data, error } = await client
+      .from('app_settings')
+      .select('data')
+      .eq('id', 'auth_config')
+      .maybeSingle();
+    if (!error && data?.data) {
+      return saveAuthConfig(data.data);
+    }
+  } catch {
+    // Abaikan jika tabel app_settings belum dibuat di Supabase
+  }
+  return null;
+}
+
+// Mapper Supabase <-> App
+const toDbProduct = (p) => ({
+  id: p.id,
+  barcode: p.barcode,
+  name: p.name,
+  category: p.category,
+  image: p.image || '',
+  unit: p.unit || 'Pcs',
+  price_modal: Number(p.priceModal) || 0,
+  price_retail: Number(p.priceRetail) || 0,
+  price_wholesale: Number(p.priceWholesale) || 0,
+  min_stock: Number(p.minStock) || 5,
+  updated_at: new Date().toISOString(),
+});
+
+const fromDbProduct = (row) => ({
+  id: Number(row.id),
+  barcode: row.barcode,
+  name: row.name,
+  category: row.category,
+  image: row.image || '',
+  unit: row.unit || 'Pcs',
+  priceModal: Number(row.price_modal) || 0,
+  priceRetail: Number(row.price_retail) || 0,
+  priceWholesale: Number(row.price_wholesale) || 0,
+  minStock: Number(row.min_stock) || 5,
+});
+
+const toDbTx = (t) => ({
+  id: t.id,
+  invoice_number: t.invoiceNumber,
+  type: t.type,
+  branch_id: t.branchId,
+  branch_name: t.branchName,
+  cashier_name: t.cashierName,
+  counterparty_name: t.counterpartyName || '',
+  price_tier: t.priceTier || 'retail',
+  payment_method: t.paymentMethod || 'Tunai',
+  subtotal: Number(t.subtotal) || 0,
+  discount: Number(t.discount) || 0,
+  total: Number(t.total) || 0,
+  total_modal: Number(t.totalModal) || 0,
+  profit: Number(t.profit) || 0,
+  paid_amount: Number(t.paidAmount) || 0,
+  change_amount: Number(t.changeAmount) || 0,
+  notes: t.notes || '',
+  items: t.items || [],
+  status: t.status || 'completed',
+  void_reason: t.voidReason || '',
+  voided_at: t.voidedAt || null,
+  voided_by: t.voidedBy || '',
+  created_at: t.createdAt,
+});
+
+const fromDbTx = (row) => ({
+  id: row.id,
+  invoiceNumber: row.invoice_number,
+  type: row.type,
+  branchId: row.branch_id,
+  branchName: row.branch_name,
+  cashierName: row.cashier_name,
+  counterpartyName: row.counterparty_name || '',
+  priceTier: row.price_tier || 'retail',
+  paymentMethod: row.payment_method || 'Tunai',
+  subtotal: Number(row.subtotal) || 0,
+  discount: Number(row.discount) || 0,
+  total: Number(row.total) || 0,
+  totalModal: Number(row.total_modal) || 0,
+  profit: Number(row.profit) || 0,
+  paidAmount: Number(row.paid_amount) || 0,
+  changeAmount: Number(row.change_amount) || 0,
+  notes: row.notes || '',
+  items: Array.isArray(row.items) ? row.items : [],
+  status: row.status || 'completed',
+  voidReason: row.void_reason || '',
+  voidedAt: row.voided_at || null,
+  voidedBy: row.voided_by || '',
+  createdAt: row.created_at,
+});
+
+export async function pullFromCloud() {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase belum dikonfigurasi.');
+
+  const [bRes, pRes, sRes, tRes] = await Promise.all([
+    client.from('branches').select('*').order('created_at', { ascending: true }),
+    client.from('products').select('*').order('id', { ascending: true }),
+    client.from('branch_stocks').select('*'),
+    client.from('transactions').select('*').order('created_at', { ascending: false }).limit(500),
+  ]);
+
+  if (bRes.error) throw bRes.error;
+  if (pRes.error) throw pRes.error;
+  if (sRes.error) throw sRes.error;
+  if (tRes.error) throw tRes.error;
+
+  const branches = bRes.data?.length ? bRes.data : INITIAL_BRANCHES;
+  const products = pRes.data?.length ? pRes.data.map(fromDbProduct) : INITIAL_PRODUCTS;
+  const stocks = {};
+  (sRes.data || []).forEach((row) => {
+    stocks[row.id] = Number(row.stock) || 0;
+  });
+  const transactions = (tRes.data || []).map(fromDbTx);
+
+  saveLocalState({ branches, products, stocks, transactions });
+  return { branches, products, stocks, transactions };
+}
+
+export async function pushAllToCloud({ branches, products, stocks, transactions }) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase belum dikonfigurasi.');
+
+  if (branches?.length) {
+    const { error } = await client.from('branches').upsert(branches);
+    if (error) throw error;
+  }
+  if (products?.length) {
+    const { error } = await client.from('products').upsert(products.map(toDbProduct));
+    if (error) throw error;
+  }
+  if (stocks) {
+    const stockRows = Object.entries(stocks).map(([key, stock]) => {
+      const [branchId, productId] = key.split('_');
+      return {
+        id: key,
+        branch_id: branchId,
+        product_id: Number(productId),
+        stock: Number(stock) || 0,
+        updated_at: new Date().toISOString(),
+      };
+    });
+    if (stockRows.length) {
+      const { error } = await client.from('branch_stocks').upsert(stockRows);
+      if (error) throw error;
+    }
+  }
+  if (transactions?.length) {
+    const { error } = await client.from('transactions').upsert(transactions.map(toDbTx));
+    if (error) throw error;
+  }
+}
+
+export async function syncTransactionToCloud(tx, updatedStocksMap) {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('transactions').upsert(toDbTx(tx));
+    const stockRows = Object.entries(updatedStocksMap).map(([key, stock]) => {
+      const [branchId, productId] = key.split('_');
+      return {
+        id: key,
+        branch_id: branchId,
+        product_id: Number(productId),
+        stock: Number(stock) || 0,
+        updated_at: new Date().toISOString(),
+      };
+    });
+    if (stockRows.length) {
+      await client.from('branch_stocks').upsert(stockRows);
+    }
+  } catch (err) {
+    console.warn('Cloud sync transaction warning:', err);
+  }
+}
+
+export async function syncProductToCloud(product, branchStocksEntries = []) {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('products').upsert(toDbProduct(product));
+    if (branchStocksEntries.length) {
+      await client.from('branch_stocks').upsert(
+        branchStocksEntries.map(([key, stock]) => {
+          const [branchId, productId] = key.split('_');
+          return {
+            id: key,
+            branch_id: branchId,
+            product_id: Number(productId),
+            stock: Number(stock) || 0,
+            updated_at: new Date().toISOString(),
+          };
+        })
+      );
+    }
+  } catch (err) {
+    console.warn('Cloud sync product warning:', err);
+  }
+}
+
+export async function clearAllTransactionsInCloud() {
+  writeJson(STORAGE_KEYS.TRANSACTIONS, []);
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('transactions').delete().neq('id', '');
+  } catch (err) {
+    console.warn('Cloud clear transactions warning:', err);
+  }
+}
+
+export async function syncBranchToCloud(branch) {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('branches').upsert(branch);
+  } catch (err) {
+    console.warn('Cloud sync branch warning:', err);
+  }
+}

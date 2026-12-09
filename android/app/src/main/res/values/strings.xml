@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kasir Subur Makmur</string>
+    <string name="title_activity_main">Kasir Subur Makmur</string>
+    <string name="package_name">com.suburmakmur.pos</string>
+    <string name="custom_url_scheme">com.suburmakmur.pos</string>
+</resources>

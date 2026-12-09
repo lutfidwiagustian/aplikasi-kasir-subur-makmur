@@ -1,0 +1,568 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Search,
+  ScanBarcode,
+  Plus,
+  Edit3,
+  AlertTriangle,
+  PackageCheck,
+  PackageX,
+  RefreshCw,
+  X,
+} from 'lucide-react';
+import { CATEGORIES } from '../data/initialProducts';
+import { formatRupiah, generateBarcodeValue } from '../utils/formatters';
+import BarcodeScannerModal from './BarcodeScannerModal';
+import BarcodeBadge from './BarcodeBadge';
+
+export default function ProductsStockView({
+  products,
+  stocks,
+  activeBranch,
+  role,
+  onSaveProduct,
+  onAdjustStock,
+}) {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('all');
+  const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'low' | 'out'
+  const [scannerMode, setScannerMode] = useState(null); // 'search' | 'form' | null
+  const [editingProduct, setEditingProduct] = useState(null);
+
+  const getStock = (productId) => stocks[`${activeBranch.id}_${productId}`] ?? 0;
+
+  const counts = useMemo(() => {
+    let low = 0;
+    let out = 0;
+    products.forEach((p) => {
+      const s = getStock(p.id);
+      if (s <= 0) out++;
+      else if (s <= (p.minStock || 5)) low++;
+    });
+    return { total: products.length, low, out };
+  }, [products, stocks, activeBranch.id]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      const s = getStock(p.id);
+      if (category !== 'all' && p.category !== category) return false;
+      if (stockFilter === 'low' && !(s > 0 && s <= (p.minStock || 5))) return false;
+      if (stockFilter === 'out' && s > 0) return false;
+      if (
+        q &&
+        !p.name.toLowerCase().includes(q) &&
+        !(p.barcode && p.barcode.toLowerCase().includes(q))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [products, category, stockFilter, search, stocks, activeBranch.id]);
+
+  const openNewProductForm = (prefillBarcode = '') => {
+    setEditingProduct({
+      id: null,
+      barcode: prefillBarcode || generateBarcodeValue(products),
+      name: '',
+      category: 'benih',
+      image: '/images/mapan-05-original.jpg',
+      unit: 'Pcs',
+      priceModal: 0,
+      priceRetail: 0,
+      priceWholesale: 0,
+      minStock: 5,
+      stock: 10,
+    });
+  };
+
+  const openEditForm = (product) => {
+    setEditingProduct({
+      ...product,
+      stock: getStock(product.id),
+    });
+  };
+
+  const handleBarcodeSearch = (code) => {
+    const found = products.find((p) => p.barcode?.toLowerCase() === code.toLowerCase());
+    if (found) {
+      setSearch(found.barcode);
+      openEditForm(found);
+    } else {
+      if (window.confirm(`Barcode "${code}" belum terdaftar. Tambah sebagai produk baru?`)) {
+        openNewProductForm(code);
+      }
+    }
+  };
+
+  const handleFormSubmit = (e) => {
+    e.preventDefault();
+    if (!editingProduct.name.trim()) return;
+    onSaveProduct(editingProduct);
+    setEditingProduct(null);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button
+          onClick={() => setStockFilter('all')}
+          className={`text-left p-4 rounded-2xl border transition ${
+            stockFilter === 'all'
+              ? 'bg-agri-50 border-agri-500 shadow-sm'
+              : 'bg-white border-gray-200'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-bold text-gray-500">
+            <span>Total Katalog Produk</span>
+            <PackageCheck className="w-4 h-4 text-agri-600" />
+          </div>
+          <p className="text-2xl font-extrabold text-gray-900 mt-1">{counts.total}</p>
+        </button>
+
+        <button
+          onClick={() => setStockFilter('low')}
+          className={`text-left p-4 rounded-2xl border transition ${
+            stockFilter === 'low'
+              ? 'bg-amber-50 border-amber-500 shadow-sm'
+              : 'bg-white border-gray-200'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-bold text-amber-700">
+            <span>Stok Menipis ({activeBranch.name})</span>
+            <AlertTriangle className="w-4 h-4 text-amber-500" />
+          </div>
+          <p className="text-2xl font-extrabold text-amber-700 mt-1">{counts.low}</p>
+        </button>
+
+        <button
+          onClick={() => setStockFilter('out')}
+          className={`text-left p-4 rounded-2xl border transition ${
+            stockFilter === 'out'
+              ? 'bg-red-50 border-red-500 shadow-sm'
+              : 'bg-white border-gray-200'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-bold text-red-700">
+            <span>Stok Habis</span>
+            <PackageX className="w-4 h-4 text-red-500" />
+          </div>
+          <p className="text-2xl font-extrabold text-red-600 mt-1">{counts.out}</p>
+        </button>
+      </div>
+
+      {/* Filter & Actions */}
+      <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama barang atau kode barcode..."
+              className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-agri-500"
+            />
+          </div>
+
+          <button
+            onClick={() => setScannerMode('search')}
+            className="px-3.5 py-2 bg-agri-900 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5"
+          >
+            <ScanBarcode className="w-4 h-4 text-amber-400" />
+            Scan Cari / Input
+          </button>
+
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="px-3 py-2 border border-gray-200 rounded-xl text-xs font-semibold bg-white outline-none"
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          onClick={() => openNewProductForm()}
+          className="px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+        >
+          <Plus className="w-4 h-4" />
+          Tambah Produk Baru
+        </button>
+      </div>
+
+      {/* Product List: Card View di HP (< md), Tabel di Tablet & Desktop (>= md) */}
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+        <div className="md:hidden divide-y divide-gray-100">
+          {filtered.map((p) => {
+            const stock = getStock(p.id);
+            return (
+              <div key={p.id} className="p-3.5 flex gap-3 items-start">
+                <img
+                  src={p.image || '/images/mapan-05-original.jpg'}
+                  alt={p.name}
+                  onError={(e) => {
+                    e.currentTarget.src = '/images/mapan-05-original.jpg';
+                  }}
+                  className="w-14 h-14 rounded-xl object-cover border border-gray-200 shrink-0"
+                />
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-gray-900 leading-snug">
+                        {p.name}
+                      </p>
+                      <p className="text-[10px] font-mono text-gray-400">{p.barcode}</p>
+                    </div>
+                    <button
+                      onClick={() => openEditForm(p)}
+                      className="px-2.5 py-1.5 bg-gray-100 hover:bg-agri-100 text-gray-700 rounded-lg text-[11px] font-bold shrink-0"
+                    >
+                      Edit
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="text-xs">
+                      <span className="font-extrabold text-agri-700">
+                        {formatRupiah(p.priceRetail)}
+                      </span>
+                      <span className="text-[10px] text-gray-400 ml-1">
+                        (Grosir {formatRupiah(p.priceWholesale)})
+                      </span>
+                    </div>
+
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        onClick={() => onAdjustStock(p.id, Math.max(0, stock - 1))}
+                        className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-xs"
+                      >
+                        -
+                      </button>
+                      <span
+                        className={`min-w-[34px] text-center px-2 py-0.5 rounded-full font-extrabold text-[11px] ${
+                          stock <= 0
+                            ? 'bg-red-100 text-red-700'
+                            : stock <= (p.minStock || 5)
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-agri-100 text-agri-800'
+                        }`}
+                      >
+                        {stock}
+                      </span>
+                      <button
+                        onClick={() => onAdjustStock(p.id, stock + 1)}
+                        className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-xs"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-gray-50 text-gray-500 uppercase text-[11px] border-b border-gray-200">
+              <tr>
+                <th className="px-4 py-3">Produk</th>
+                <th className="px-4 py-3">Barcode</th>
+                {role === 'owner' && <th className="px-4 py-3 text-right">Harga Modal</th>}
+                <th className="px-4 py-3 text-right">Harga Eceran</th>
+                <th className="px-4 py-3 text-right">Harga Tengkulak</th>
+                <th className="px-4 py-3 text-center">Stok ({activeBranch.name})</th>
+                <th className="px-4 py-3 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filtered.map((p) => {
+                const stock = getStock(p.id);
+                return (
+                  <tr key={p.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={p.image || '/images/mapan-05-original.jpg'}
+                          alt={p.name}
+                          onError={(e) => {
+                            e.currentTarget.src = '/images/mapan-05-original.jpg';
+                          }}
+                          className="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0"
+                        />
+                        <div>
+                          <p className="font-bold text-gray-800 leading-snug">{p.name}</p>
+                          <span className="text-[10px] text-gray-400 uppercase">{p.category}</span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-gray-600">{p.barcode}</td>
+                    {role === 'owner' && (
+                      <td className="px-4 py-2.5 text-right text-gray-600">
+                        {formatRupiah(p.priceModal)}
+                      </td>
+                    )}
+                    <td className="px-4 py-2.5 text-right font-bold text-agri-700">
+                      {formatRupiah(p.priceRetail)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-gray-700">
+                      {formatRupiah(p.priceWholesale)}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => onAdjustStock(p.id, Math.max(0, stock - 1))}
+                          className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 font-bold"
+                        >
+                          -
+                        </button>
+                        <span
+                          className={`min-w-[36px] px-2 py-0.5 rounded-full font-extrabold text-[11px] ${
+                            stock <= 0
+                              ? 'bg-red-100 text-red-700'
+                              : stock <= (p.minStock || 5)
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-agri-100 text-agri-800'
+                          }`}
+                        >
+                          {stock}
+                        </span>
+                        <button
+                          onClick={() => onAdjustStock(p.id, stock + 1)}
+                          className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 font-bold"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      <button
+                        onClick={() => openEditForm(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 hover:bg-agri-100 text-gray-700 hover:text-agri-800 rounded-lg font-semibold"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal Tambah / Edit Produk + Barcode */}
+      {editingProduct && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden my-auto">
+            <div className="bg-agri-900 text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="font-bold text-sm">
+                {editingProduct.id ? 'Edit Produk & Barcode' : 'Tambah Produk Baru'}
+              </h3>
+              <button onClick={() => setEditingProduct(null)} className="p-1 hover:bg-white/10 rounded-lg">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleFormSubmit} className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Kode Barcode (Scan / Ketik)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={editingProduct.barcode}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, barcode: e.target.value })
+                    }
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-xl font-mono focus:ring-2 focus:ring-agri-500 outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setScannerMode('form')}
+                    className="px-3 py-2 bg-agri-900 text-white rounded-xl font-bold flex items-center gap-1.5"
+                  >
+                    <ScanBarcode className="w-4 h-4 text-amber-400" />
+                    Scan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        barcode: generateBarcodeValue(products),
+                      })
+                    }
+                    className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold flex items-center gap-1"
+                    title="Generate barcode otomatis"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {editingProduct.barcode && (
+                  <div className="mt-2 p-2 bg-gray-50 rounded-xl border border-gray-200 flex justify-center">
+                    <BarcodeBadge value={editingProduct.barcode} />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Nama Produk</label>
+                <input
+                  type="text"
+                  required
+                  value={editingProduct.name}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                  placeholder="Contoh: Bibit Jagung Bisi 18"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-agri-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Kategori</label>
+                  <select
+                    value={editingProduct.category}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, category: e.target.value })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-white"
+                  >
+                    {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Satuan</label>
+                  <input
+                    type="text"
+                    value={editingProduct.unit}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, unit: e.target.value })}
+                    placeholder="Pcs / Botol / Sak"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Harga Modal</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editingProduct.priceModal}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, priceModal: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Harga Eceran</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={editingProduct.priceRetail}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, priceRetail: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Harga Tengkulak</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editingProduct.priceWholesale}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        priceWholesale: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">
+                    Stok di {activeBranch.name}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editingProduct.stock}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, stock: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Batas Stok Menipis</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editingProduct.minStock}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, minStock: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl shadow"
+                >
+                  Simpan Produk
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <BarcodeScannerModal
+        isOpen={Boolean(scannerMode)}
+        onClose={() => setScannerMode(null)}
+        onScan={(code) => {
+          if (scannerMode === 'form' && editingProduct) {
+            setEditingProduct({ ...editingProduct, barcode: code });
+          } else {
+            handleBarcodeSearch(code);
+          }
+        }}
+        title={
+          scannerMode === 'form'
+            ? 'Scan Barcode Kemasan Produk'
+            : 'Scan Barcode untuk Cari / Input Barang'
+        }
+      />
+    </div>
+  );
+}
