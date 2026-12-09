@@ -40,17 +40,46 @@ function writeJson(key, value) {
   }
 }
 
+export function normalizeSupabaseUrl(rawUrl) {
+  let trimmed = (rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (!/^https?:\/\//i.test(trimmed)) {
+    trimmed = `https://${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    // Jika user tidak sengaja paste URL dashboard (https://supabase.com/dashboard/project/<ref>)
+    const dashMatch = parsed.pathname.match(/\/project\/([a-z0-9]{10,})/i);
+    if (parsed.hostname.includes('supabase.com') && dashMatch) {
+      return `https://${dashMatch[1]}.supabase.co`;
+    }
+    // Ambil origin saja (buang /rest/v1 atau path tambahan lain)
+    return parsed.origin;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
+
 export function getCloudConfig() {
   const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
   const saved = readJson(STORAGE_KEYS.CLOUD_CONFIG, null);
-  if (saved?.url && saved?.anonKey) return saved;
-  if (envUrl && envKey) return { url: envUrl, anonKey: envKey };
+  if (saved?.url && saved?.anonKey) {
+    return { url: normalizeSupabaseUrl(saved.url), anonKey: saved.anonKey.trim() };
+  }
+  if (envUrl && envKey) {
+    return { url: normalizeSupabaseUrl(envUrl), anonKey: envKey.trim() };
+  }
   return { url: '', anonKey: '' };
 }
 
 export function saveCloudConfig(config) {
-  writeJson(STORAGE_KEYS.CLOUD_CONFIG, config);
+  const normalized = {
+    url: normalizeSupabaseUrl(config?.url),
+    anonKey: (config?.anonKey || '').trim(),
+  };
+  writeJson(STORAGE_KEYS.CLOUD_CONFIG, normalized);
+  return normalized;
 }
 
 export function getSupabaseClient() {

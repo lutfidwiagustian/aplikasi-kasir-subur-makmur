@@ -487,9 +487,9 @@ export default function App() {
           onAddBranch={handleAddBranch}
           cloudConfig={cloudConfig}
           onSaveCloudConfig={async (cfg) => {
-            saveCloudConfig(cfg);
-            setCloudConfig(cfg);
-            if (cfg.url && cfg.anonKey) {
+            const cleanCfg = saveCloudConfig(cfg);
+            setCloudConfig(cleanCfg);
+            if (cleanCfg.url && cleanCfg.anonKey) {
               const cloudData = await pullFromCloud();
               setState(cloudData);
               const cloudAuth = await pullAuthConfigFromCloud();

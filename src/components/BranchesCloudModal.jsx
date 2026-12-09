@@ -11,6 +11,7 @@ import {
   Lock,
   RotateCcw,
 } from 'lucide-react';
+import { normalizeSupabaseUrl } from '../services/storageService';
 
 export default function BranchesCloudModal({
   isOpen,
@@ -72,8 +73,10 @@ export default function BranchesCloudModal({
 
   const handleSaveCloud = async (e) => {
     e.preventDefault();
+    const cleanUrl = normalizeSupabaseUrl(url);
+    setUrl(cleanUrl);
     try {
-      await onSaveCloudConfig({ url: url.trim(), anonKey: anonKey.trim() });
+      await onSaveCloudConfig({ url: cleanUrl, anonKey: anonKey.trim() });
       setMsg('Koneksi Cloud Supabase tersimpan & data langsung disinkronkan!');
     } catch (err) {
       setMsg(`Tersimpan, namun gagal tarik data Cloud: ${err?.message || 'Periksa URL / Key / schema.sql'}`);
