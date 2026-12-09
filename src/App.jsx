@@ -43,6 +43,7 @@ export default function App() {
   const [cloudConfig, setCloudConfig] = useState(() => getCloudConfig());
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [cloudNotice, setCloudNotice] = useState('');
 
   const isCloudConnected = Boolean(cloudConfig?.url && cloudConfig?.anonKey);
 
@@ -54,18 +55,39 @@ export default function App() {
     saveSession(session);
   }, [session]);
 
-  // Sinkron otomatis data & password dari cloud saat startup
+  const refreshFromCloud = async () => {
+    if (!isCloudConnected) return;
+    try {
+      const [cloudData, cloudAuth] = await Promise.all([
+        pullFromCloud(),
+        pullAuthConfigFromCloud(),
+      ]);
+      setState(cloudData);
+      if (cloudAuth) setAuthConfig(cloudAuth);
+      setCloudNotice('');
+    } catch (err) {
+      setCloudNotice(`Sinkron Cloud gagal: ${err?.message || 'Periksa koneksi / SQL schema'}`);
+    }
+  };
+
+  // Sinkron otomatis saat startup, pindah tab, window fokus, & tiap 15 detik
   useEffect(() => {
     if (!isCloudConnected) return;
-    pullFromCloud()
-      .then((cloudData) => setState(cloudData))
-      .catch(() => {});
-    pullAuthConfigFromCloud()
-      .then((cloudAuth) => {
-        if (cloudAuth) setAuthConfig(cloudAuth);
-      })
-      .catch(() => {});
+    refreshFromCloud();
+    const timer = setInterval(refreshFromCloud, 15000);
+    const onFocus = () => refreshFromCloud();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [isCloudConnected]);
+
+  useEffect(() => {
+    if (isCloudConnected && (activeTab === 'reports' || activeTab === 'stock')) {
+      refreshFromCloud();
+    }
+  }, [activeTab]);
 
   const activeBranch = useMemo(
     () => state.branches.find((b) => b.id === session.branchId) || state.branches[0],
@@ -128,7 +150,16 @@ export default function App() {
     }));
 
     setActiveReceipt(tx);
-    syncTransactionToCloud(tx, changedStockEntries);
+    syncTransactionToCloud(tx, changedStockEntries, {
+      branches: state.branches,
+      products: updatedProducts,
+    }).then((res) => {
+      if (res && !res.ok && !res.skipped) {
+        setCloudNotice(`Transaksi tersimpan lokal, tapi gagal kirim ke Cloud: ${res.error}`);
+      } else {
+        setCloudNotice('');
+      }
+    });
   };
 
   const handleVoidTransaction = (txId, voidReason) => {
@@ -168,7 +199,14 @@ export default function App() {
     }));
 
     setActiveReceipt(voidedTx);
-    syncTransactionToCloud(voidedTx, changedStockEntries);
+    syncTransactionToCloud(voidedTx, changedStockEntries, {
+      branches: state.branches,
+      products: state.products,
+    }).then((res) => {
+      if (res && !res.ok && !res.skipped) {
+        setCloudNotice(`Void tersimpan lokal, tapi gagal kirim ke Cloud: ${res.error}`);
+      }
+    });
   };
 
   const handleSaveProduct = (prodInput) => {
@@ -215,7 +253,11 @@ export default function App() {
       products: nextProducts,
       stocks: nextStocks,
     }));
-    syncProductToCloud(savedProduct, touchedEntries);
+    syncProductToCloud(savedProduct, touchedEntries, activeBranch).then((res) => {
+      if (res && !res.ok && !res.skipped) {
+        setCloudNotice(`Produk tersimpan lokal, tapi gagal kirim ke Cloud: ${res.error}`);
+      }
+    });
   };
 
   const handleAdjustStock = (productId, newStockVal) => {
@@ -226,7 +268,7 @@ export default function App() {
       stocks: { ...prev.stocks, [key]: val },
     }));
     const prod = state.products.find((p) => p.id === productId);
-    if (prod) syncProductToCloud(prod, [[key, val]]);
+    if (prod) syncProductToCloud(prod, [[key, val]], activeBranch);
   };
 
   const handleAddBranch = ({ name, address, phone }) => {
@@ -359,6 +401,17 @@ export default function App() {
 
         {/* Main Content */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-4 pb-28 md:pb-8">
+          {cloudNotice && (
+            <div className="mb-3 p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs font-bold flex items-center justify-between gap-2">
+              <span>{cloudNotice}</span>
+              <button
+                onClick={() => setCloudNotice('')}
+                className="px-2 py-1 bg-white rounded-lg border border-red-200 text-[11px]"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
           {activeTab === 'pos' && (
             <PosView
               products={state.products}
@@ -433,9 +486,15 @@ export default function App() {
           onSelectBranch={(branchId) => setSession((prev) => ({ ...prev, branchId }))}
           onAddBranch={handleAddBranch}
           cloudConfig={cloudConfig}
-          onSaveCloudConfig={(cfg) => {
+          onSaveCloudConfig={async (cfg) => {
             saveCloudConfig(cfg);
             setCloudConfig(cfg);
+            if (cfg.url && cfg.anonKey) {
+              const cloudData = await pullFromCloud();
+              setState(cloudData);
+              const cloudAuth = await pullAuthConfigFromCloud();
+              if (cloudAuth) setAuthConfig(cloudAuth);
+            }
           }}
           onPushCloud={() => pushAllToCloud(state)}
           onPullCloud={async () => {

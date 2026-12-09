@@ -59,10 +59,14 @@ export default function BranchesCloudModal({
     setMsg('Cabang baru berhasil ditambahkan! Seluruh katalog produk otomatis tersedia di cabang ini.');
   };
 
-  const handleSaveCloud = (e) => {
+  const handleSaveCloud = async (e) => {
     e.preventDefault();
-    onSaveCloudConfig({ url: url.trim(), anonKey: anonKey.trim() });
-    setMsg('Konfigurasi Cloud Supabase disimpan.');
+    try {
+      await onSaveCloudConfig({ url: url.trim(), anonKey: anonKey.trim() });
+      setMsg('Koneksi Cloud Supabase tersimpan & data langsung disinkronkan!');
+    } catch (err) {
+      setMsg(`Tersimpan, namun gagal tarik data Cloud: ${err?.message || 'Periksa URL / Key / schema.sql'}`);
+    }
   };
 
   const handleSavePasswords = (e) => {

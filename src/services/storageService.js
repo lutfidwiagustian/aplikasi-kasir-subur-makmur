@@ -256,12 +256,15 @@ export async function pullFromCloud() {
   if (sRes.error) throw sRes.error;
   if (tRes.error) throw tRes.error;
 
-  const branches = bRes.data?.length ? bRes.data : INITIAL_BRANCHES;
-  const products = pRes.data?.length ? pRes.data.map(fromDbProduct) : INITIAL_PRODUCTS;
-  const stocks = {};
-  (sRes.data || []).forEach((row) => {
-    stocks[row.id] = Number(row.stock) || 0;
-  });
+  const localFallback = loadLocalState();
+  const branches = bRes.data?.length ? bRes.data : localFallback.branches;
+  const products = pRes.data?.length ? pRes.data.map(fromDbProduct) : localFallback.products;
+  const stocks = sRes.data?.length ? {} : { ...localFallback.stocks };
+  if (sRes.data?.length) {
+    sRes.data.forEach((row) => {
+      stocks[row.id] = Number(row.stock) || 0;
+    });
+  }
   const transactions = (tRes.data || []).map(fromDbTx);
 
   saveLocalState({ branches, products, stocks, transactions });
@@ -302,11 +305,27 @@ export async function pushAllToCloud({ branches, products, stocks, transactions 
   }
 }
 
-export async function syncTransactionToCloud(tx, updatedStocksMap) {
+export async function syncTransactionToCloud(tx, updatedStocksMap, stateContext = {}) {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) return { ok: false, skipped: true };
   try {
-    await client.from('transactions').upsert(toDbTx(tx));
+    // Pastikan cabang & produk terkait sudah ada di Supabase agar tidak gagal Foreign Key
+    const branchObj = (stateContext.branches || INITIAL_BRANCHES).find(
+      (b) => b.id === tx.branchId
+    ) || { id: tx.branchId, name: tx.branchName || tx.branchId };
+    await client.from('branches').upsert(branchObj);
+
+    if (stateContext.products?.length) {
+      const usedProductIds = new Set((tx.items || []).map((i) => Number(i.productId)));
+      const usedProducts = stateContext.products.filter((p) => usedProductIds.has(Number(p.id)));
+      if (usedProducts.length) {
+        await client.from('products').upsert(usedProducts.map(toDbProduct));
+      }
+    }
+
+    const { error: txErr } = await client.from('transactions').upsert(toDbTx(tx));
+    if (txErr) throw txErr;
+
     const stockRows = Object.entries(updatedStocksMap).map(([key, stock]) => {
       const [branchId, productId] = key.split('_');
       return {
@@ -318,20 +337,28 @@ export async function syncTransactionToCloud(tx, updatedStocksMap) {
       };
     });
     if (stockRows.length) {
-      await client.from('branch_stocks').upsert(stockRows);
+      const { error: stockErr } = await client.from('branch_stocks').upsert(stockRows);
+      if (stockErr) throw stockErr;
     }
+    return { ok: true };
   } catch (err) {
     console.warn('Cloud sync transaction warning:', err);
+    return { ok: false, error: err?.message || 'Gagal sinkron ke Cloud' };
   }
 }
 
-export async function syncProductToCloud(product, branchStocksEntries = []) {
+export async function syncProductToCloud(product, branchStocksEntries = [], branchObj = null) {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) return { ok: false, skipped: true };
   try {
-    await client.from('products').upsert(toDbProduct(product));
+    if (branchObj) {
+      await client.from('branches').upsert(branchObj);
+    }
+    const { error: prodErr } = await client.from('products').upsert(toDbProduct(product));
+    if (prodErr) throw prodErr;
+
     if (branchStocksEntries.length) {
-      await client.from('branch_stocks').upsert(
+      const { error: stockErr } = await client.from('branch_stocks').upsert(
         branchStocksEntries.map(([key, stock]) => {
           const [branchId, productId] = key.split('_');
           return {
@@ -343,9 +370,12 @@ export async function syncProductToCloud(product, branchStocksEntries = []) {
           };
         })
       );
+      if (stockErr) throw stockErr;
     }
+    return { ok: true };
   } catch (err) {
     console.warn('Cloud sync product warning:', err);
+    return { ok: false, error: err?.message || 'Gagal sinkron produk ke Cloud' };
   }
 }
 
@@ -354,7 +384,8 @@ export async function clearAllTransactionsInCloud() {
   const client = getSupabaseClient();
   if (!client) return;
   try {
-    await client.from('transactions').delete().neq('id', '');
+    const { error } = await client.from('transactions').delete().neq('id', '');
+    if (error) throw error;
   } catch (err) {
     console.warn('Cloud clear transactions warning:', err);
   }
@@ -362,10 +393,13 @@ export async function clearAllTransactionsInCloud() {
 
 export async function syncBranchToCloud(branch) {
   const client = getSupabaseClient();
-  if (!client) return;
+  if (!client) return { ok: false, skipped: true };
   try {
-    await client.from('branches').upsert(branch);
+    const { error } = await client.from('branches').upsert(branch);
+    if (error) throw error;
+    return { ok: true };
   } catch (err) {
     console.warn('Cloud sync branch warning:', err);
+    return { ok: false, error: err?.message || 'Gagal sinkron cabang' };
   }
 }
