@@ -108,7 +108,7 @@ export function loadLocalState() {
     products = INITIAL_PRODUCTS;
     writeJson(STORAGE_KEYS.PRODUCTS, products);
   } else {
-    products = products.map(normalizeLegacyCategory);
+    products = products.map((p) => normalizeLegacyCategory(p));
   }
   if (!stocks) {
     stocks = createInitialStocks(branches, products);

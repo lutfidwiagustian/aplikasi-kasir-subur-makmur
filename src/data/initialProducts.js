@@ -48,7 +48,8 @@ export const ALL_SUBCATEGORIES = [
 export function buildCategoryCatalog(customCategories = []) {
   const combined = [...ALL_SUBCATEGORIES];
   const seen = new Set(combined.map((c) => c.id));
-  (customCategories || []).forEach((c) => {
+  const extras = Array.isArray(customCategories) ? customCategories : [];
+  extras.forEach((c) => {
     if (c?.id && !seen.has(c.id)) {
       seen.add(c.id);
       combined.push({
