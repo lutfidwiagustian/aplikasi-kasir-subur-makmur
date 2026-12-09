@@ -4,6 +4,7 @@ import {
   INITIAL_PRODUCTS,
   createInitialStocks,
   createSampleTransactions,
+  normalizeLegacyCategory,
 } from '../data/initialProducts';
 
 const STORAGE_KEYS = {
@@ -105,6 +106,8 @@ export function loadLocalState() {
   if (!products || !products.length) {
     products = INITIAL_PRODUCTS;
     writeJson(STORAGE_KEYS.PRODUCTS, products);
+  } else {
+    products = products.map(normalizeLegacyCategory);
   }
   if (!stocks) {
     stocks = createInitialStocks(branches, products);
@@ -204,18 +207,19 @@ const toDbProduct = (p) => ({
   updated_at: new Date().toISOString(),
 });
 
-const fromDbProduct = (row) => ({
-  id: Number(row.id),
-  barcode: row.barcode,
-  name: row.name,
-  category: row.category,
-  image: row.image || '',
-  unit: row.unit || 'Pcs',
-  priceModal: Number(row.price_modal) || 0,
-  priceRetail: Number(row.price_retail) || 0,
-  priceWholesale: Number(row.price_wholesale) || 0,
-  minStock: Number(row.min_stock) || 5,
-});
+const fromDbProduct = (row) =>
+  normalizeLegacyCategory({
+    id: Number(row.id),
+    barcode: row.barcode,
+    name: row.name,
+    category: row.category,
+    image: row.image || '',
+    unit: row.unit || 'Pcs',
+    priceModal: Number(row.price_modal) || 0,
+    priceRetail: Number(row.price_retail) || 0,
+    priceWholesale: Number(row.price_wholesale) || 0,
+    minStock: Number(row.min_stock) || 5,
+  });
 
 const toDbTx = (t) => ({
   id: t.id,

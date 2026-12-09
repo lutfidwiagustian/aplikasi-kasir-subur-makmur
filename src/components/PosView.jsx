@@ -14,7 +14,12 @@ import {
   X,
   ChevronUp,
 } from 'lucide-react';
-import { CATEGORIES } from '../data/initialProducts';
+import {
+  MAIN_CATEGORIES,
+  PERTANIAN_SUBCATEGORIES,
+  PETERNAKAN_SUBCATEGORIES,
+  getParentCategory,
+} from '../data/initialProducts';
 import { formatRupiah, generateInvoiceNumber } from '../utils/formatters';
 import BarcodeScannerModal from './BarcodeScannerModal';
 
@@ -28,7 +33,8 @@ export default function PosView({
   const [txType, setTxType] = useState('sale'); // 'sale' (Pembelian Biasa) | 'purchase' (Nota Kulaan)
   const [search, setSearch] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
-  const [category, setCategory] = useState('all');
+  const [mainCategory, setMainCategory] = useState('all'); // 'all' | 'pertanian' | 'peternakan'
+  const [subCategory, setSubCategory] = useState('all'); // 'all' | subcategoryId
   const [cart, setCart] = useState([]);
   const [defaultTier, setDefaultTier] = useState('retail'); // 'retail' | 'wholesale'
   const [counterpartyName, setCounterpartyName] = useState('');
@@ -61,17 +67,30 @@ export default function PosView({
     return map;
   }, [cart]);
 
+  const activeSubcategories = useMemo(() => {
+    if (mainCategory === 'pertanian') {
+      return [{ id: 'all', label: 'Semua Pertanian' }, ...PERTANIAN_SUBCATEGORIES];
+    }
+    if (mainCategory === 'peternakan') {
+      return [{ id: 'all', label: 'Semua Peternakan' }, ...PETERNAKAN_SUBCATEGORIES];
+    }
+    return [];
+  }, [mainCategory]);
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
-      const matchCat = category === 'all' || p.category === category;
+      const parent = p.parentCategory || getParentCategory(p.category);
+      const matchMain = mainCategory === 'all' || parent === mainCategory;
+      const matchSub =
+        mainCategory === 'all' || subCategory === 'all' || p.category === subCategory;
       const matchSearch =
         !q ||
         p.name.toLowerCase().includes(q) ||
         (p.barcode && p.barcode.toLowerCase().includes(q));
-      return matchCat && matchSearch;
+      return matchMain && matchSub && matchSearch;
     });
-  }, [products, category, search]);
+  }, [products, mainCategory, subCategory, search]);
 
   const addToCart = (product, customTier = null) => {
     const currentStock = getStock(product.id);
@@ -584,22 +603,48 @@ export default function PosView({
             </div>
           </div>
 
-          {/* Category Chips */}
-          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-            {CATEGORIES.map((c) => (
+          {/* Main Category Tabs (3 Pilihan: Semua Produk, Pertanian, Peternakan) */}
+          <div className="grid grid-cols-3 gap-1.5 bg-gray-100 p-1 rounded-xl">
+            {MAIN_CATEGORIES.map((m) => (
               <button
-                key={c.id}
-                onClick={() => setCategory(c.id)}
-                className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition ${
-                  category === c.id
-                    ? 'bg-agri-700 text-white shadow-sm'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                key={m.id}
+                onClick={() => {
+                  setMainCategory(m.id);
+                  setSubCategory('all');
+                }}
+                className={`py-2 px-2 rounded-lg text-xs font-extrabold transition text-center ${
+                  mainCategory === m.id
+                    ? m.id === 'peternakan'
+                      ? 'bg-amber-600 text-white shadow-sm'
+                      : 'bg-agri-700 text-white shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
-                {c.label}
+                {m.label}
               </button>
             ))}
           </div>
+
+          {/* Subcategory Chips (muncul saat Pertanian atau Peternakan dipilih) */}
+          {activeSubcategories.length > 0 && (
+            <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+              {activeSubcategories.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setSubCategory(c.id)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition border ${
+                    subCategory === c.id
+                      ? mainCategory === 'peternakan'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                        : 'bg-agri-700 text-white border-agri-700 shadow-sm'
+                      : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Product Grid — nyaman di HP (2 kolom), Tablet (3 kolom), Desktop (4 kolom) */}

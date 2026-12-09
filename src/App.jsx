@@ -34,6 +34,7 @@ import ProductsStockView from './components/ProductsStockView';
 import ReceiptModal from './components/ReceiptModal';
 import BranchesCloudModal from './components/BranchesCloudModal';
 import LoginScreen from './components/LoginScreen';
+import { getParentCategory } from './data/initialProducts';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('pos'); // 'pos' | 'reports' | 'stock'
@@ -220,6 +221,7 @@ export default function App() {
       barcode: prodInput.barcode,
       name: prodInput.name,
       category: prodInput.category,
+      parentCategory: getParentCategory(prodInput.category),
       image: prodInput.image || '/images/mapan-05-original.jpg',
       unit: prodInput.unit || 'Pcs',
       priceModal: Number(prodInput.priceModal) || 0,

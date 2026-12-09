@@ -10,7 +10,13 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { CATEGORIES } from '../data/initialProducts';
+import {
+  MAIN_CATEGORIES,
+  PERTANIAN_SUBCATEGORIES,
+  PETERNAKAN_SUBCATEGORIES,
+  getCategoryLabel,
+  getParentCategory,
+} from '../data/initialProducts';
 import { formatRupiah, generateBarcodeValue } from '../utils/formatters';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import BarcodeBadge from './BarcodeBadge';
@@ -24,7 +30,8 @@ export default function ProductsStockView({
   onAdjustStock,
 }) {
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('all');
+  const [mainCategory, setMainCategory] = useState('all'); // 'all' | 'pertanian' | 'peternakan'
+  const [subCategory, setSubCategory] = useState('all');
   const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'low' | 'out'
   const [scannerMode, setScannerMode] = useState(null); // 'search' | 'form' | null
   const [editingProduct, setEditingProduct] = useState(null);
@@ -42,11 +49,23 @@ export default function ProductsStockView({
     return { total: products.length, low, out };
   }, [products, stocks, activeBranch.id]);
 
+  const activeSubcategories = useMemo(() => {
+    if (mainCategory === 'pertanian') {
+      return [{ id: 'all', label: 'Semua Pertanian' }, ...PERTANIAN_SUBCATEGORIES];
+    }
+    if (mainCategory === 'peternakan') {
+      return [{ id: 'all', label: 'Semua Peternakan' }, ...PETERNAKAN_SUBCATEGORIES];
+    }
+    return [];
+  }, [mainCategory]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       const s = getStock(p.id);
-      if (category !== 'all' && p.category !== category) return false;
+      const parent = p.parentCategory || getParentCategory(p.category);
+      if (mainCategory !== 'all' && parent !== mainCategory) return false;
+      if (mainCategory !== 'all' && subCategory !== 'all' && p.category !== subCategory) return false;
       if (stockFilter === 'low' && !(s > 0 && s <= (p.minStock || 5))) return false;
       if (stockFilter === 'out' && s > 0) return false;
       if (
@@ -58,7 +77,7 @@ export default function ProductsStockView({
       }
       return true;
     });
-  }, [products, category, stockFilter, search, stocks, activeBranch.id]);
+  }, [products, mainCategory, subCategory, stockFilter, search, stocks, activeBranch.id]);
 
   const openNewProductForm = (prefillBarcode = '') => {
     setEditingProduct({
@@ -153,47 +172,79 @@ export default function ProductsStockView({
       </div>
 
       {/* Filter & Actions */}
-      <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama barang atau kode barcode..."
-              className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-agri-500"
-            />
+      <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari nama barang atau kode barcode..."
+                className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-agri-500"
+              />
+            </div>
+
+            <button
+              onClick={() => setScannerMode('search')}
+              className="px-3.5 py-2 bg-agri-900 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5"
+            >
+              <ScanBarcode className="w-4 h-4 text-amber-400" />
+              Scan Cari / Input
+            </button>
           </div>
 
           <button
-            onClick={() => setScannerMode('search')}
-            className="px-3.5 py-2 bg-agri-900 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5"
+            onClick={() => openNewProductForm()}
+            className="px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
           >
-            <ScanBarcode className="w-4 h-4 text-amber-400" />
-            Scan Cari / Input
+            <Plus className="w-4 h-4" />
+            Tambah Produk Baru
           </button>
-
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="px-3 py-2 border border-gray-200 rounded-xl text-xs font-semibold bg-white outline-none"
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
         </div>
 
-        <button
-          onClick={() => openNewProductForm()}
-          className="px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
-        >
-          <Plus className="w-4 h-4" />
-          Tambah Produk Baru
-        </button>
+        {/* 3 Kategori Utama + Subkategori */}
+        <div className="grid grid-cols-3 gap-1.5 bg-gray-100 p-1 rounded-xl">
+          {MAIN_CATEGORIES.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => {
+                setMainCategory(m.id);
+                setSubCategory('all');
+              }}
+              className={`py-2 px-2 rounded-lg text-xs font-extrabold transition text-center ${
+                mainCategory === m.id
+                  ? m.id === 'peternakan'
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : 'bg-agri-700 text-white shadow-sm'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {activeSubcategories.length > 0 && (
+          <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            {activeSubcategories.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setSubCategory(c.id)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition border ${
+                  subCategory === c.id
+                    ? mainCategory === 'peternakan'
+                      ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                      : 'bg-agri-700 text-white border-agri-700 shadow-sm'
+                    : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Product List: Card View di HP (< md), Tabel di Tablet & Desktop (>= md) */}
@@ -217,7 +268,9 @@ export default function ProductsStockView({
                       <p className="text-xs font-extrabold text-gray-900 leading-snug">
                         {p.name}
                       </p>
-                      <p className="text-[10px] font-mono text-gray-400">{p.barcode}</p>
+                      <p className="text-[10px] font-mono text-gray-400">
+                        {p.barcode} • {getCategoryLabel(p.category)}
+                      </p>
                     </div>
                     <button
                       onClick={() => openEditForm(p)}
@@ -299,7 +352,9 @@ export default function ProductsStockView({
                         />
                         <div>
                           <p className="font-bold text-gray-800 leading-snug">{p.name}</p>
-                          <span className="text-[10px] text-gray-400 uppercase">{p.category}</span>
+                          <span className="text-[10px] text-gray-500 font-semibold">
+                            {getCategoryLabel(p.category)}
+                          </span>
                         </div>
                       </div>
                     </td>
@@ -428,19 +483,35 @@ export default function ProductsStockView({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-gray-700 block mb-1">Kategori</label>
+                  <label className="font-bold text-gray-700 block mb-1">Kategori / Subkategori</label>
                   <select
                     value={editingProduct.category}
                     onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, category: e.target.value })
+                      setEditingProduct({
+                        ...editingProduct,
+                        category: e.target.value,
+                        parentCategory: getParentCategory(e.target.value),
+                      })
                     }
                     className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-white"
                   >
-                    {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
+                    <optgroup label="Pertanian">
+                      {PERTANIAN_SUBCATEGORIES.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Peternakan">
+                      {PETERNAKAN_SUBCATEGORIES.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Lainnya">
+                      <option value="lainnya">Produk Lainnya</option>
+                    </optgroup>
                   </select>
                 </div>
                 <div>
