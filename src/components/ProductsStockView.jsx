@@ -9,11 +9,12 @@ import {
   PackageX,
   RefreshCw,
   X,
+  FolderPlus,
+  Trash2,
 } from 'lucide-react';
 import {
   MAIN_CATEGORIES,
-  PERTANIAN_SUBCATEGORIES,
-  PETERNAKAN_SUBCATEGORIES,
+  buildCategoryCatalog,
   getCategoryLabel,
   getParentCategory,
 } from '../data/initialProducts';
@@ -21,11 +22,19 @@ import { formatRupiah, generateBarcodeValue } from '../utils/formatters';
 import BarcodeScannerModal from './BarcodeScannerModal';
 import BarcodeBadge from './BarcodeBadge';
 
+const EMOJI_PRESETS = [
+  '🌾', '🌱', '🪴', '🌿', '🍄', '🐛', '🧪', '♻️', '🚜', '🛠️', '💧', '🚿',
+  '🐄', '🐔', '🐐', '🐟', '🐦', '🦆', '🐣', '🥚', '💊', '💉', '🧴', '🧼', '🏠', '🥣', '⚙️', '🩺', '📦', '🏷️',
+];
+
 export default function ProductsStockView({
   products,
   stocks,
   activeBranch,
   role,
+  customCategories = [],
+  onAddCustomCategory,
+  onDeleteCustomCategory,
   onSaveProduct,
   onAdjustStock,
 }) {
@@ -35,6 +44,10 @@ export default function ProductsStockView({
   const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'low' | 'out'
   const [scannerMode, setScannerMode] = useState(null); // 'search' | 'form' | null
   const [editingProduct, setEditingProduct] = useState(null);
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [newCatParent, setNewCatParent] = useState('pertanian');
+  const [newCatLabel, setNewCatLabel] = useState('');
+  const [newCatEmoji, setNewCatEmoji] = useState('🌾');
 
   const getStock = (productId) => stocks[`${activeBranch.id}_${productId}`] ?? 0;
 
@@ -49,21 +62,39 @@ export default function ProductsStockView({
     return { total: products.length, low, out };
   }, [products, stocks, activeBranch.id]);
 
+  const allCategories = useMemo(
+    () => buildCategoryCatalog(customCategories),
+    [customCategories]
+  );
+
+  const pertanianSubs = useMemo(
+    () => allCategories.filter((c) => c.parent === 'pertanian'),
+    [allCategories]
+  );
+  const peternakanSubs = useMemo(
+    () => allCategories.filter((c) => c.parent === 'peternakan'),
+    [allCategories]
+  );
+  const lainnyaSubs = useMemo(
+    () => allCategories.filter((c) => c.parent === 'lainnya'),
+    [allCategories]
+  );
+
   const activeSubcategories = useMemo(() => {
     if (mainCategory === 'pertanian') {
-      return [{ id: 'all', label: 'Semua Pertanian' }, ...PERTANIAN_SUBCATEGORIES];
+      return [{ id: 'all', label: 'Semua Pertanian', emoji: '🌾' }, ...pertanianSubs];
     }
     if (mainCategory === 'peternakan') {
-      return [{ id: 'all', label: 'Semua Peternakan' }, ...PETERNAKAN_SUBCATEGORIES];
+      return [{ id: 'all', label: 'Semua Peternakan', emoji: '🐄' }, ...peternakanSubs];
     }
     return [];
-  }, [mainCategory]);
+  }, [mainCategory, pertanianSubs, peternakanSubs]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
       const s = getStock(p.id);
-      const parent = p.parentCategory || getParentCategory(p.category);
+      const parent = getParentCategory(p.category, customCategories);
       if (mainCategory !== 'all' && parent !== mainCategory) return false;
       if (mainCategory !== 'all' && subCategory !== 'all' && p.category !== subCategory) return false;
       if (stockFilter === 'low' && !(s > 0 && s <= (p.minStock || 5))) return false;
@@ -77,7 +108,19 @@ export default function ProductsStockView({
       }
       return true;
     });
-  }, [products, mainCategory, subCategory, stockFilter, search, stocks, activeBranch.id]);
+  }, [products, mainCategory, subCategory, stockFilter, search, stocks, activeBranch.id, customCategories]);
+
+  const handleAddCategorySubmit = (e) => {
+    e.preventDefault();
+    const clean = newCatLabel.trim();
+    if (!clean) return;
+    onAddCustomCategory?.({
+      label: clean,
+      emoji: newCatEmoji.trim() || '🏷️',
+      parent: newCatParent,
+    });
+    setNewCatLabel('');
+  };
 
   const openNewProductForm = (prefillBarcode = '') => {
     setEditingProduct({
@@ -195,13 +238,24 @@ export default function ProductsStockView({
             </button>
           </div>
 
-          <button
-            onClick={() => openNewProductForm()}
-            className="px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Produk Baru
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {role === 'owner' && (
+              <button
+                onClick={() => setCategoryModalOpen(true)}
+                className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+              >
+                <FolderPlus className="w-4 h-4" />
+                Tambah Kategori
+              </button>
+            )}
+            <button
+              onClick={() => openNewProductForm()}
+              className="px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Tambah Produk Baru
+            </button>
+          </div>
         </div>
 
         {/* 3 Kategori Utama + Subkategori */}
@@ -221,7 +275,7 @@ export default function ProductsStockView({
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              {m.label}
+              {m.emoji} {m.label}
             </button>
           ))}
         </div>
@@ -240,7 +294,7 @@ export default function ProductsStockView({
                     : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
                 }`}
               >
-                {c.label}
+                {c.emoji} {c.label}
               </button>
             ))}
           </div>
@@ -269,7 +323,7 @@ export default function ProductsStockView({
                         {p.name}
                       </p>
                       <p className="text-[10px] font-mono text-gray-400">
-                        {p.barcode} • {getCategoryLabel(p.category)}
+                        {p.barcode} • {getCategoryLabel(p.category, customCategories)}
                       </p>
                     </div>
                     <button
@@ -353,7 +407,7 @@ export default function ProductsStockView({
                         <div>
                           <p className="font-bold text-gray-800 leading-snug">{p.name}</p>
                           <span className="text-[10px] text-gray-500 font-semibold">
-                            {getCategoryLabel(p.category)}
+                            {getCategoryLabel(p.category, customCategories)}
                           </span>
                         </div>
                       </div>
@@ -490,27 +544,31 @@ export default function ProductsStockView({
                       setEditingProduct({
                         ...editingProduct,
                         category: e.target.value,
-                        parentCategory: getParentCategory(e.target.value),
+                        parentCategory: getParentCategory(e.target.value, customCategories),
                       })
                     }
                     className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-white"
                   >
-                    <optgroup label="Pertanian">
-                      {PERTANIAN_SUBCATEGORIES.map((c) => (
+                    <optgroup label="🌾 Pertanian">
+                      {pertanianSubs.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.label}
+                          {c.emoji} {c.label}
                         </option>
                       ))}
                     </optgroup>
-                    <optgroup label="Peternakan">
-                      {PETERNAKAN_SUBCATEGORIES.map((c) => (
+                    <optgroup label="🐄 Peternakan">
+                      {peternakanSubs.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.label}
+                          {c.emoji} {c.label}
                         </option>
                       ))}
                     </optgroup>
-                    <optgroup label="Lainnya">
-                      <option value="lainnya">Produk Lainnya</option>
+                    <optgroup label="📦 Lainnya">
+                      {lainnyaSubs.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.emoji} {c.label}
+                        </option>
+                      ))}
                     </optgroup>
                   </select>
                 </div>
@@ -614,6 +672,143 @@ export default function ProductsStockView({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tambah & Kelola Kategori (Khusus Owner) */}
+      {categoryModalOpen && role === 'owner' && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden my-auto">
+            <div className="bg-amber-600 text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <FolderPlus className="w-4 h-4" />
+                <span>Tambah Kategori Baru (Owner)</span>
+              </div>
+              <button
+                onClick={() => setCategoryModalOpen(false)}
+                className="p-1 hover:bg-white/10 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <form onSubmit={handleAddCategorySubmit} className="space-y-3">
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Masuk ke Kelompok Utama</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'pertanian', label: '🌾 Pertanian' },
+                      { id: 'peternakan', label: '🐄 Peternakan' },
+                      { id: 'lainnya', label: '📦 Lainnya' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setNewCatParent(opt.id)}
+                        className={`py-2 px-2 rounded-xl border font-bold transition ${
+                          newCatParent === opt.id
+                            ? 'bg-agri-700 text-white border-agri-700'
+                            : 'bg-gray-50 text-gray-700 border-gray-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Pilih Lambang Emoji</label>
+                  <div className="flex items-center gap-2 mb-2">
+                    <input
+                      type="text"
+                      value={newCatEmoji}
+                      onChange={(e) => setNewCatEmoji(e.target.value)}
+                      maxLength={4}
+                      className="w-16 text-center text-lg py-1.5 border border-gray-300 rounded-xl"
+                    />
+                    <span className="text-[11px] text-gray-500">
+                      Ketik emoji atau pilih cepat di bawah:
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 p-2 bg-gray-50 rounded-xl border border-gray-200 max-h-28 overflow-y-auto">
+                    {EMOJI_PRESETS.map((em) => (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => setNewCatEmoji(em)}
+                        className={`w-8 h-8 rounded-lg text-base flex items-center justify-center transition ${
+                          newCatEmoji === em
+                            ? 'bg-amber-200 ring-2 ring-amber-500'
+                            : 'hover:bg-white'
+                        }`}
+                      >
+                        {em}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Nama Kategori Baru</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={newCatLabel}
+                      onChange={(e) => setNewCatLabel(e.target.value)}
+                      placeholder="Contoh: Pakan Bebek / Alat Panen"
+                      className="flex-1 px-3 py-2 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-agri-500"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl shrink-0"
+                    >
+                      Tambah
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              <div className="pt-3 border-t border-gray-200 space-y-2">
+                <p className="font-bold text-gray-700">
+                  Kategori Tambahan Owner ({customCategories.length}):
+                </p>
+                {customCategories.length === 0 ? (
+                  <p className="text-gray-400 text-[11px]">
+                    Belum ada kategori tambahan. Kategori baru yang ditambah Owner otomatis muncul di
+                    Kasir &amp; sinkron ke Cloud.
+                  </p>
+                ) : (
+                  <div className="max-h-36 overflow-y-auto space-y-1.5 custom-scrollbar">
+                    {customCategories.map((c) => (
+                      <div
+                        key={c.id}
+                        className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-xl border border-gray-200"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="text-base">{c.emoji}</span>
+                          <div>
+                            <p className="font-bold text-gray-800">{c.label}</p>
+                            <p className="text-[10px] text-gray-400 uppercase">{c.parent}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteCustomCategory?.(c.id)}
+                          className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg"
+                          title="Hapus kategori tambahan"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

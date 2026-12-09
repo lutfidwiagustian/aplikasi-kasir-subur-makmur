@@ -27,6 +27,10 @@ import {
   syncProductToCloud,
   syncTransactionToCloud,
   clearAllTransactionsInCloud,
+  loadCustomCategories,
+  saveCustomCategories,
+  syncCustomCategoriesToCloud,
+  pullCustomCategoriesFromCloud,
 } from './services/storageService';
 import PosView from './components/PosView';
 import ReportsView from './components/ReportsView';
@@ -41,6 +45,7 @@ export default function App() {
   const [state, setState] = useState(() => loadLocalState());
   const [session, setSession] = useState(() => loadSession());
   const [authConfig, setAuthConfig] = useState(() => loadAuthConfig());
+  const [customCategories, setCustomCategories] = useState(() => loadCustomCategories());
   const [cloudConfig, setCloudConfig] = useState(() => getCloudConfig());
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -59,12 +64,14 @@ export default function App() {
   const refreshFromCloud = async () => {
     if (!isCloudConnected) return;
     try {
-      const [cloudData, cloudAuth] = await Promise.all([
+      const [cloudData, cloudAuth, cloudCats] = await Promise.all([
         pullFromCloud(),
         pullAuthConfigFromCloud(),
+        pullCustomCategoriesFromCloud(),
       ]);
       setState(cloudData);
       if (cloudAuth) setAuthConfig(cloudAuth);
+      if (cloudCats) setCustomCategories(cloudCats);
       setCloudNotice('');
     } catch (err) {
       setCloudNotice(`Sinkron Cloud gagal: ${err?.message || 'Periksa koneksi / SQL schema'}`);
@@ -221,7 +228,7 @@ export default function App() {
       barcode: prodInput.barcode,
       name: prodInput.name,
       category: prodInput.category,
-      parentCategory: getParentCategory(prodInput.category),
+      parentCategory: getParentCategory(prodInput.category, customCategories),
       image: prodInput.image || '/images/mapan-05-original.jpg',
       unit: prodInput.unit || 'Pcs',
       priceModal: Number(prodInput.priceModal) || 0,
@@ -288,6 +295,26 @@ export default function App() {
     }));
     setSession((prev) => ({ ...prev, branchId: id }));
     syncBranchToCloud(newBranch);
+  };
+
+  const handleAddCustomCategory = ({ label, emoji, parent }) => {
+    const slug = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const id = `cat_${slug || Date.now()}_${Date.now().toString().slice(-4)}`;
+    const next = saveCustomCategories([
+      ...customCategories,
+      { id, label, emoji: emoji || '🏷️', parent: parent || 'pertanian' },
+    ]);
+    setCustomCategories(next);
+    syncCustomCategoriesToCloud(next);
+  };
+
+  const handleDeleteCustomCategory = (catId) => {
+    const next = saveCustomCategories(customCategories.filter((c) => c.id !== catId));
+    setCustomCategories(next);
+    syncCustomCategoriesToCloud(next);
   };
 
   // Jika belum login, tampilkan Layar Login Berpassword
@@ -420,6 +447,7 @@ export default function App() {
               stocks={state.stocks}
               activeBranch={activeBranch}
               session={session}
+              customCategories={customCategories}
               onCompleteTransaction={handleCompleteTransaction}
             />
           )}
@@ -439,6 +467,9 @@ export default function App() {
               stocks={state.stocks}
               activeBranch={activeBranch}
               role={session.role}
+              customCategories={customCategories}
+              onAddCustomCategory={handleAddCustomCategory}
+              onDeleteCustomCategory={handleDeleteCustomCategory}
               onSaveProduct={handleSaveProduct}
               onAdjustStock={handleAdjustStock}
             />
@@ -492,10 +523,14 @@ export default function App() {
             const cleanCfg = saveCloudConfig(cfg);
             setCloudConfig(cleanCfg);
             if (cleanCfg.url && cleanCfg.anonKey) {
-              const cloudData = await pullFromCloud();
+              const [cloudData, cloudAuth, cloudCats] = await Promise.all([
+                pullFromCloud(),
+                pullAuthConfigFromCloud(),
+                pullCustomCategoriesFromCloud(),
+              ]);
               setState(cloudData);
-              const cloudAuth = await pullAuthConfigFromCloud();
               if (cloudAuth) setAuthConfig(cloudAuth);
+              if (cloudCats) setCustomCategories(cloudCats);
             }
           }}
           onPushCloud={() => pushAllToCloud(state)}

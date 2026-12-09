@@ -16,8 +16,7 @@ import {
 } from 'lucide-react';
 import {
   MAIN_CATEGORIES,
-  PERTANIAN_SUBCATEGORIES,
-  PETERNAKAN_SUBCATEGORIES,
+  buildCategoryCatalog,
   getParentCategory,
 } from '../data/initialProducts';
 import { formatRupiah, generateInvoiceNumber } from '../utils/formatters';
@@ -28,6 +27,7 @@ export default function PosView({
   stocks,
   activeBranch,
   session,
+  customCategories = [],
   onCompleteTransaction,
 }) {
   const [txType, setTxType] = useState('sale'); // 'sale' (Pembelian Biasa) | 'purchase' (Nota Kulaan)
@@ -67,20 +67,31 @@ export default function PosView({
     return map;
   }, [cart]);
 
+  const allCategories = useMemo(
+    () => buildCategoryCatalog(customCategories),
+    [customCategories]
+  );
+
   const activeSubcategories = useMemo(() => {
     if (mainCategory === 'pertanian') {
-      return [{ id: 'all', label: 'Semua Pertanian' }, ...PERTANIAN_SUBCATEGORIES];
+      return [
+        { id: 'all', label: 'Semua Pertanian', emoji: '🌾' },
+        ...allCategories.filter((c) => c.parent === 'pertanian'),
+      ];
     }
     if (mainCategory === 'peternakan') {
-      return [{ id: 'all', label: 'Semua Peternakan' }, ...PETERNAKAN_SUBCATEGORIES];
+      return [
+        { id: 'all', label: 'Semua Peternakan', emoji: '🐄' },
+        ...allCategories.filter((c) => c.parent === 'peternakan'),
+      ];
     }
     return [];
-  }, [mainCategory]);
+  }, [mainCategory, allCategories]);
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
-      const parent = p.parentCategory || getParentCategory(p.category);
+      const parent = getParentCategory(p.category, customCategories);
       const matchMain = mainCategory === 'all' || parent === mainCategory;
       const matchSub =
         mainCategory === 'all' || subCategory === 'all' || p.category === subCategory;
@@ -90,7 +101,7 @@ export default function PosView({
         (p.barcode && p.barcode.toLowerCase().includes(q));
       return matchMain && matchSub && matchSearch;
     });
-  }, [products, mainCategory, subCategory, search]);
+  }, [products, mainCategory, subCategory, search, customCategories]);
 
   const addToCart = (product, customTier = null) => {
     const currentStock = getStock(product.id);
@@ -620,7 +631,7 @@ export default function PosView({
                     : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
-                {m.label}
+                {m.emoji} {m.label}
               </button>
             ))}
           </div>
@@ -640,7 +651,7 @@ export default function PosView({
                       : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
                   }`}
                 >
-                  {c.label}
+                  {c.emoji} {c.label}
                 </button>
               ))}
             </div>

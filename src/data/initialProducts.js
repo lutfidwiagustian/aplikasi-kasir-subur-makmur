@@ -1,65 +1,92 @@
 export const MAIN_CATEGORIES = [
-  { id: 'all', label: 'Semua Produk' },
-  { id: 'pertanian', label: 'Pertanian' },
-  { id: 'peternakan', label: 'Peternakan' },
+  { id: 'all', label: 'Semua Produk', emoji: '🛒' },
+  { id: 'pertanian', label: 'Pertanian', emoji: '🌾' },
+  { id: 'peternakan', label: 'Peternakan', emoji: '🐄' },
 ];
 
 export const PERTANIAN_SUBCATEGORIES = [
-  { id: 'fungisida', label: 'Fungisida' },
-  { id: 'insektisida', label: 'Insektisida' },
-  { id: 'herbisida', label: 'Herbisida' },
-  { id: 'pupuk_organik', label: 'Pupuk Organik' },
-  { id: 'pupuk_kimia', label: 'Pupuk Kimia' },
-  { id: 'bibit_tanaman', label: 'Bibit Tanaman' },
-  { id: 'benih', label: 'Benih' },
-  { id: 'mesin_pertanian', label: 'Mesin Pertanian' },
-  { id: 'alat_pertanian', label: 'Alat Pertanian' },
-  { id: 'zpt', label: 'ZPT (Zat Pengatur Tumbuh)' },
-  { id: 'rodentisida', label: 'Rodentisida' },
-  { id: 'moluskisida', label: 'Moluskisida' },
-  { id: 'mulsa_plastik', label: 'Mulsa dan Plastik' },
-  { id: 'perlengkapan_irigasi', label: 'Perlengkapan Irigasi' },
+  { id: 'fungisida', label: 'Fungisida', emoji: '🍄', parent: 'pertanian' },
+  { id: 'insektisida', label: 'Insektisida', emoji: '🐛', parent: 'pertanian' },
+  { id: 'herbisida', label: 'Herbisida', emoji: '🌿', parent: 'pertanian' },
+  { id: 'pupuk_organik', label: 'Pupuk Organik', emoji: '♻️', parent: 'pertanian' },
+  { id: 'pupuk_kimia', label: 'Pupuk Kimia', emoji: '🧪', parent: 'pertanian' },
+  { id: 'bibit_tanaman', label: 'Bibit Tanaman', emoji: '🪴', parent: 'pertanian' },
+  { id: 'benih', label: 'Benih', emoji: '🌱', parent: 'pertanian' },
+  { id: 'mesin_pertanian', label: 'Mesin Pertanian', emoji: '🚜', parent: 'pertanian' },
+  { id: 'alat_pertanian', label: 'Alat Pertanian', emoji: '🛠️', parent: 'pertanian' },
+  { id: 'zpt', label: 'ZPT (Zat Pengatur Tumbuh)', emoji: '💧', parent: 'pertanian' },
+  { id: 'rodentisida', label: 'Rodentisida', emoji: '🐀', parent: 'pertanian' },
+  { id: 'moluskisida', label: 'Moluskisida', emoji: '🐌', parent: 'pertanian' },
+  { id: 'mulsa_plastik', label: 'Mulsa dan Plastik', emoji: '📜', parent: 'pertanian' },
+  { id: 'perlengkapan_irigasi', label: 'Perlengkapan Irigasi', emoji: '🚿', parent: 'pertanian' },
 ];
 
 export const PETERNAKAN_SUBCATEGORIES = [
-  { id: 'pakan_ayam', label: 'Pakan Ayam' },
-  { id: 'pakan_sapi', label: 'Pakan Sapi' },
-  { id: 'pakan_kambing', label: 'Pakan Kambing' },
-  { id: 'pakan_ikan', label: 'Pakan Ikan' },
-  { id: 'pakan_burung', label: 'Pakan Burung' },
-  { id: 'obat_ternak', label: 'Obat Ternak' },
-  { id: 'vitamin_suplemen', label: 'Vitamin dan Suplemen' },
-  { id: 'vaksin', label: 'Vaksin' },
-  { id: 'peralatan_kandang', label: 'Peralatan Kandang' },
-  { id: 'tempat_pakan_minum', label: 'Tempat Pakan atau Minum' },
-  { id: 'mesin_peternakan', label: 'Mesin Peternakan' },
-  { id: 'bibit_ternak', label: 'Bibit Ternak' },
-  { id: 'peralatan_kesehatan', label: 'Peralatan Kesehatan' },
-  { id: 'desinfektan', label: 'Desinfektan' },
-  { id: 'inkubator_penetasan', label: 'Inkubator dan Penetasan' },
+  { id: 'pakan_ayam', label: 'Pakan Ayam', emoji: '🐔', parent: 'peternakan' },
+  { id: 'pakan_sapi', label: 'Pakan Sapi', emoji: '🐄', parent: 'peternakan' },
+  { id: 'pakan_kambing', label: 'Pakan Kambing', emoji: '🐐', parent: 'peternakan' },
+  { id: 'pakan_ikan', label: 'Pakan Ikan', emoji: '🐟', parent: 'peternakan' },
+  { id: 'pakan_burung', label: 'Pakan Burung', emoji: '🐦', parent: 'peternakan' },
+  { id: 'obat_ternak', label: 'Obat Ternak', emoji: '💊', parent: 'peternakan' },
+  { id: 'vitamin_suplemen', label: 'Vitamin dan Suplemen', emoji: '🧴', parent: 'peternakan' },
+  { id: 'vaksin', label: 'Vaksin', emoji: '💉', parent: 'peternakan' },
+  { id: 'peralatan_kandang', label: 'Peralatan Kandang', emoji: '🏠', parent: 'peternakan' },
+  { id: 'tempat_pakan_minum', label: 'Tempat Pakan atau Minum', emoji: '🥣', parent: 'peternakan' },
+  { id: 'mesin_peternakan', label: 'Mesin Peternakan', emoji: '⚙️', parent: 'peternakan' },
+  { id: 'bibit_ternak', label: 'Bibit Ternak', emoji: '🐣', parent: 'peternakan' },
+  { id: 'peralatan_kesehatan', label: 'Peralatan Kesehatan', emoji: '🩺', parent: 'peternakan' },
+  { id: 'desinfektan', label: 'Desinfektan', emoji: '🧼', parent: 'peternakan' },
+  { id: 'inkubator_penetasan', label: 'Inkubator dan Penetasan', emoji: '🥚', parent: 'peternakan' },
 ];
 
 export const ALL_SUBCATEGORIES = [
   ...PERTANIAN_SUBCATEGORIES,
   ...PETERNAKAN_SUBCATEGORIES,
-  { id: 'lainnya', label: 'Produk Lainnya' },
+  { id: 'lainnya', label: 'Produk Lainnya', emoji: '📦', parent: 'lainnya' },
 ];
 
-const PERTANIAN_SET = new Set(PERTANIAN_SUBCATEGORIES.map((s) => s.id));
-const PETERNAKAN_SET = new Set(PETERNAKAN_SUBCATEGORIES.map((s) => s.id));
-const LABEL_MAP = Object.fromEntries(ALL_SUBCATEGORIES.map((s) => [s.id, s.label]));
-
-export function getParentCategory(categoryId) {
-  if (PERTANIAN_SET.has(categoryId)) return 'pertanian';
-  if (PETERNAKAN_SET.has(categoryId)) return 'peternakan';
-  return 'lainnya';
+export function buildCategoryCatalog(customCategories = []) {
+  const combined = [...ALL_SUBCATEGORIES];
+  const seen = new Set(combined.map((c) => c.id));
+  (customCategories || []).forEach((c) => {
+    if (c?.id && !seen.has(c.id)) {
+      seen.add(c.id);
+      combined.push({
+        id: c.id,
+        label: c.label,
+        emoji: c.emoji || '🏷️',
+        parent: c.parent || 'pertanian',
+        isCustom: true,
+      });
+    }
+  });
+  return combined;
 }
 
-export function getCategoryLabel(categoryId) {
-  return LABEL_MAP[categoryId] || categoryId || 'Lainnya';
+export function getParentCategory(categoryId, customCategories = []) {
+  const catalog = buildCategoryCatalog(customCategories);
+  const found = catalog.find((c) => c.id === categoryId);
+  return found?.parent || 'lainnya';
 }
 
-export function normalizeLegacyCategory(product) {
+export function getCategoryMeta(categoryId, customCategories = []) {
+  const catalog = buildCategoryCatalog(customCategories);
+  return (
+    catalog.find((c) => c.id === categoryId) || {
+      id: categoryId || 'lainnya',
+      label: categoryId || 'Lainnya',
+      emoji: '📦',
+      parent: 'lainnya',
+    }
+  );
+}
+
+export function getCategoryLabel(categoryId, customCategories = []) {
+  const meta = getCategoryMeta(categoryId, customCategories);
+  return `${meta.emoji} ${meta.label}`;
+}
+
+export function normalizeLegacyCategory(product, customCategories = []) {
   let cat = product.category;
   const nameLower = (product.name || '').toLowerCase();
 
@@ -80,7 +107,7 @@ export function normalizeLegacyCategory(product) {
   return {
     ...product,
     category: cat,
-    parentCategory: getParentCategory(cat),
+    parentCategory: getParentCategory(cat, customCategories),
   };
 }
 

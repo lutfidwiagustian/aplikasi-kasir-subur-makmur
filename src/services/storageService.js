@@ -15,6 +15,7 @@ const STORAGE_KEYS = {
   CLOUD_CONFIG: 'sm_pos_cloud_config_v1',
   SESSION: 'sm_pos_session_v1',
   AUTH_CONFIG: 'sm_pos_auth_config_v1',
+  CUSTOM_CATEGORIES: 'sm_pos_custom_categories_v1',
 };
 
 export const DEFAULT_AUTH_CONFIG = {
@@ -158,6 +159,49 @@ export function saveAuthConfig(config) {
   const next = { ...DEFAULT_AUTH_CONFIG, ...config };
   writeJson(STORAGE_KEYS.AUTH_CONFIG, next);
   return next;
+}
+
+export function loadCustomCategories() {
+  const list = readJson(STORAGE_KEYS.CUSTOM_CATEGORIES, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveCustomCategories(list) {
+  const next = Array.isArray(list) ? list : [];
+  writeJson(STORAGE_KEYS.CUSTOM_CATEGORIES, next);
+  return next;
+}
+
+export async function syncCustomCategoriesToCloud(list) {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.from('app_settings').upsert({
+      id: 'custom_categories',
+      data: list,
+      updated_at: new Date().toISOString(),
+    });
+  } catch {
+    // Abaikan jika tabel app_settings belum ada
+  }
+}
+
+export async function pullCustomCategoriesFromCloud() {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data, error } = await client
+      .from('app_settings')
+      .select('data')
+      .eq('id', 'custom_categories')
+      .maybeSingle();
+    if (!error && Array.isArray(data?.data)) {
+      return saveCustomCategories(data.data);
+    }
+  } catch {
+    // Abaikan jika tabel app_settings belum ada
+  }
+  return null;
 }
 
 export async function syncAuthConfigToCloud(config) {
