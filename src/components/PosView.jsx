@@ -391,9 +391,9 @@ export default function PosView({
                       onChange={(e) => updateItemTier(item.productId, e.target.value)}
                       className="text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white font-semibold"
                     >
-                      <option value="retail">Eceran ({formatRupiah(item.priceRetail)})</option>
+                      <option value="retail">Harga Eceran ({formatRupiah(item.priceRetail)})</option>
                       <option value="wholesale">
-                        Kulak / Ambil ({formatRupiah(item.priceWholesale)})
+                        Harga Tengkulak ({formatRupiah(item.priceWholesale)})
                       </option>
                     </select>
                   ) : (
@@ -571,7 +571,7 @@ export default function PosView({
                   className="px-3 py-2 bg-agri-50 border border-agri-200 rounded-xl font-bold text-agri-800 outline-none"
                 >
                   <option value="retail">Harga Eceran</option>
-                  <option value="wholesale">Harga Kulak / Pengambilan</option>
+                  <option value="wholesale">Harga Tengkulak</option>
                 </select>
               </div>
             )}

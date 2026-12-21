@@ -184,6 +184,7 @@ export const INITIAL_PRODUCTS = RAW_WEB_PRODUCTS.map((p) => ({
   category: p.category,
   parentCategory: getParentCategory(p.category),
   image: p.image,
+  description: '',
   unit: p.category === 'herbisida' ? 'Botol' : 'Pcs',
   priceModal: roundTo500(p.price * 0.84),
   priceRetail: p.price,

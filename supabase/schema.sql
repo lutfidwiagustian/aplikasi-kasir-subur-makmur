@@ -17,6 +17,7 @@ create table if not exists public.products (
   name text not null,
   category text not null,
   image text default '',
+  description text default '',
   unit text default 'Pcs',
   price_modal numeric not null default 0,
   price_retail numeric not null default 0,
@@ -59,7 +60,8 @@ create table if not exists public.transactions (
   created_at timestamptz not null default now()
 );
 
--- Jika tabel transactions sudah terlanjur dibuat sebelumnya, jalankan alter berikut:
+-- Jika tabel products / transactions sudah terlanjur dibuat sebelumnya, jalankan alter berikut:
+alter table public.products add column if not exists description text default '';
 alter table public.transactions add column if not exists status text not null default 'completed';
 alter table public.transactions add column if not exists void_reason text default '';
 alter table public.transactions add column if not exists voided_at timestamptz;

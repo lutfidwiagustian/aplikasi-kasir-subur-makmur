@@ -3,6 +3,7 @@ import {
   Search,
   ScanBarcode,
   Plus,
+  Minus,
   Edit3,
   AlertTriangle,
   PackageCheck,
@@ -13,11 +14,20 @@ import {
   Trash2,
   Camera,
   RotateCcw,
+  ChevronLeft,
+  ChevronDown,
+  Wallet,
+  Store,
+  ShoppingBag,
+  Shapes,
+  Banknote,
+  Package,
 } from 'lucide-react';
 import {
   MAIN_CATEGORIES,
   buildCategoryCatalog,
   getCategoryLabel,
+  getCategoryMeta,
   getParentCategory,
 } from '../data/initialProducts';
 import { formatRupiah, generateBarcodeValue, compressImageFile } from '../utils/formatters';
@@ -46,6 +56,7 @@ export default function ProductsStockView({
   const [subCategory, setSubCategory] = useState('all');
   const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'low' | 'out'
   const [scannerMode, setScannerMode] = useState(null); // 'search' | 'form' | null
+  const [detailProduct, setDetailProduct] = useState(null);
   const [editingProduct, setEditingProduct] = useState(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showBarcodePreview, setShowBarcodePreview] = useState(false);
@@ -128,6 +139,7 @@ export default function ProductsStockView({
   };
 
   const openNewProductForm = (prefillBarcode = '') => {
+    setDetailProduct(null);
     setShowBarcodePreview(false);
     setEditingProduct({
       id: null,
@@ -135,19 +147,22 @@ export default function ProductsStockView({
       name: '',
       category: 'benih',
       image: '/images/mapan-05-original.jpg',
+      description: '',
       unit: 'Pcs',
       priceModal: '',
       priceWholesale: '',
       priceRetail: '',
       minStock: 5,
-      stock: 10,
+      stock: 0,
     });
   };
 
   const openEditForm = (product) => {
+    setDetailProduct(null);
     setShowBarcodePreview(false);
     setEditingProduct({
       ...product,
+      description: product.description || '',
       stock: getStock(product.id),
     });
   };
@@ -173,16 +188,15 @@ export default function ProductsStockView({
       return;
     }
     onDeleteProduct?.(product.id);
-    if (editingProduct?.id === product.id) {
-      setEditingProduct(null);
-    }
+    if (editingProduct?.id === product.id) setEditingProduct(null);
+    if (detailProduct?.id === product.id) setDetailProduct(null);
   };
 
   const handleBarcodeSearch = (code) => {
     const found = products.find((p) => p.barcode?.toLowerCase() === code.toLowerCase());
     if (found) {
       setSearch(found.barcode);
-      openEditForm(found);
+      setDetailProduct(found);
     } else {
       if (window.confirm(`Barcode "${code}" belum terdaftar. Tambah sebagai produk baru?`)) {
         openNewProductForm(code);
@@ -197,67 +211,76 @@ export default function ProductsStockView({
     setEditingProduct(null);
   };
 
+  const detailStock = detailProduct ? getStock(detailProduct.id) : 0;
+  const detailMeta = detailProduct ? getCategoryMeta(detailProduct.category, customCategories) : null;
+  const detailParentLabel =
+    detailMeta?.parent === 'peternakan'
+      ? '🐄 Peternakan'
+      : detailMeta?.parent === 'pertanian'
+      ? '🌾 Pertanian'
+      : '📦 Lainnya';
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-16">
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
         <button
           onClick={() => setStockFilter('all')}
-          className={`text-left p-4 rounded-2xl border transition ${
+          className={`text-left p-3 sm:p-4 rounded-2xl border transition ${
             stockFilter === 'all'
               ? 'bg-agri-50 border-agri-500 shadow-sm'
               : 'bg-white border-gray-200'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-bold text-gray-500">
-            <span>Total Katalog Produk</span>
-            <PackageCheck className="w-4 h-4 text-agri-600" />
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold text-gray-500">
+            <span className="truncate">Total Produk</span>
+            <PackageCheck className="w-4 h-4 text-agri-600 shrink-0" />
           </div>
-          <p className="text-2xl font-extrabold text-gray-900 mt-1">{counts.total}</p>
+          <p className="text-xl sm:text-2xl font-extrabold text-gray-900 mt-1">{counts.total}</p>
         </button>
 
         <button
           onClick={() => setStockFilter('low')}
-          className={`text-left p-4 rounded-2xl border transition ${
+          className={`text-left p-3 sm:p-4 rounded-2xl border transition ${
             stockFilter === 'low'
               ? 'bg-amber-50 border-amber-500 shadow-sm'
               : 'bg-white border-gray-200'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-bold text-amber-700">
-            <span>Stok Menipis ({activeBranch.name})</span>
-            <AlertTriangle className="w-4 h-4 text-amber-500" />
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold text-amber-700">
+            <span className="truncate">Low Stock</span>
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
           </div>
-          <p className="text-2xl font-extrabold text-amber-700 mt-1">{counts.low}</p>
+          <p className="text-xl sm:text-2xl font-extrabold text-amber-700 mt-1">{counts.low}</p>
         </button>
 
         <button
           onClick={() => setStockFilter('out')}
-          className={`text-left p-4 rounded-2xl border transition ${
+          className={`text-left p-3 sm:p-4 rounded-2xl border transition ${
             stockFilter === 'out'
               ? 'bg-red-50 border-red-500 shadow-sm'
               : 'bg-white border-gray-200'
           }`}
         >
-          <div className="flex items-center justify-between text-xs font-bold text-red-700">
-            <span>Stok Habis</span>
-            <PackageX className="w-4 h-4 text-red-500" />
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold text-red-700">
+            <span className="truncate">Stok Habis</span>
+            <PackageX className="w-4 h-4 text-red-500 shrink-0" />
           </div>
-          <p className="text-2xl font-extrabold text-red-600 mt-1">{counts.out}</p>
+          <p className="text-xl sm:text-2xl font-extrabold text-red-600 mt-1">{counts.out}</p>
         </button>
       </div>
 
       {/* Filter & Actions */}
-      <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-            <div className="relative flex-1 min-w-[200px]">
+      <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-gray-200 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+            <div className="relative flex-1 min-w-[180px]">
               <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari nama barang atau kode barcode..."
+                placeholder="Cari barang atau barcode..."
                 className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-agri-500"
               />
             </div>
@@ -267,7 +290,7 @@ export default function ProductsStockView({
               className="px-3.5 py-2 bg-agri-900 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5"
             >
               <ScanBarcode className="w-4 h-4 text-amber-400" />
-              Scan Cari / Input
+              Scan
             </button>
           </div>
 
@@ -283,7 +306,7 @@ export default function ProductsStockView({
             )}
             <button
               onClick={() => openNewProductForm()}
-              className="px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+              className="hidden sm:inline-flex px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs items-center gap-1.5 shadow-sm"
             >
               <Plus className="w-4 h-4" />
               Tambah Produk Baru
@@ -340,26 +363,33 @@ export default function ProductsStockView({
           {filtered.map((p) => {
             const stock = getStock(p.id);
             return (
-              <div key={p.id} className="p-3.5 flex gap-3 items-start">
+              <div
+                key={p.id}
+                onClick={() => setDetailProduct(p)}
+                className="p-3.5 flex gap-3 items-start cursor-pointer active:bg-gray-50 transition"
+              >
                 <img
                   src={p.image || '/images/mapan-05-original.jpg'}
                   alt={p.name}
                   onError={(e) => {
                     e.currentTarget.src = '/images/mapan-05-original.jpg';
                   }}
-                  className="w-14 h-14 rounded-xl object-cover border border-gray-200 shrink-0"
+                  className="w-16 h-16 rounded-xl object-cover border border-gray-200 shrink-0"
                 />
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold text-gray-900 leading-snug">
+                      <p className="text-sm font-extrabold text-gray-900 leading-snug">
                         {p.name}
                       </p>
-                      <p className="text-[10px] font-mono text-gray-400">
+                      <p className="text-[10px] font-mono text-gray-400 mt-0.5">
                         {p.barcode} • {getCategoryLabel(p.category, customCategories)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div
+                      className="flex items-center gap-1 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         onClick={() => openEditForm(p)}
                         className="px-2.5 py-1.5 bg-gray-100 hover:bg-agri-100 text-gray-700 rounded-lg text-[11px] font-bold"
@@ -376,34 +406,37 @@ export default function ProductsStockView({
                     </div>
                   </div>
 
-                  {/* Detail Harga: Beli, Pengambilan/Kulak, Eceran */}
+                  {/* Detail Harga: Harga Eceran, Harga Tengkulak, Harga Beli (Supplier) */}
                   <div className="grid grid-cols-3 gap-1.5 bg-gray-50 p-2 rounded-xl border border-gray-100 text-[10px]">
                     <div>
-                      <span className="text-gray-400 block">Harga Beli</span>
-                      <span className="font-bold text-gray-700">
-                        {formatRupiah(p.priceModal)}
+                      <span className="text-gray-400 block">Harga Eceran</span>
+                      <span className="font-extrabold text-agri-700">
+                        {formatRupiah(p.priceRetail)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-amber-700 block">Kulak / Ambil</span>
-                      <span className="font-extrabold text-amber-700">
+                      <span className="text-gray-500 block">Harga Tengkulak</span>
+                      <span className="font-extrabold text-gray-900">
                         {formatRupiah(p.priceWholesale)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-agri-700 block">Eceran</span>
-                      <span className="font-extrabold text-agri-700">
-                        {formatRupiah(p.priceRetail)}
+                      <span className="text-gray-400 block">Harga Beli</span>
+                      <span className="font-bold text-gray-600">
+                        {formatRupiah(p.priceModal)}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     <span className="text-[11px] font-semibold text-gray-500">
-                      Stok ({p.unit || 'Pcs'})
+                      Stok ({p.unit || 'Pcs'}) • <span className="text-agri-700 underline">Tap detail</span>
                     </span>
 
-                    <div className="inline-flex items-center gap-1.5">
+                    <div
+                      className="inline-flex items-center gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         onClick={() => onAdjustStock(p.id, Math.max(0, stock - 1))}
                         className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-xs"
@@ -441,9 +474,9 @@ export default function ProductsStockView({
               <tr>
                 <th className="px-4 py-3">Produk</th>
                 <th className="px-4 py-3">Barcode</th>
-                <th className="px-4 py-3 text-right">Harga Beli</th>
-                <th className="px-4 py-3 text-right">Harga Kulak / Ambil</th>
                 <th className="px-4 py-3 text-right">Harga Eceran</th>
+                <th className="px-4 py-3 text-right">Harga Tengkulak</th>
+                <th className="px-4 py-3 text-right">Harga Beli (Supplier)</th>
                 <th className="px-4 py-3 text-center">Stok ({activeBranch.name})</th>
                 <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
@@ -452,7 +485,11 @@ export default function ProductsStockView({
               {filtered.map((p) => {
                 const stock = getStock(p.id);
                 return (
-                  <tr key={p.id} className="hover:bg-gray-50">
+                  <tr
+                    key={p.id}
+                    onClick={() => setDetailProduct(p)}
+                    className="hover:bg-agri-50/40 cursor-pointer transition"
+                  >
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2.5">
                         <img
@@ -472,16 +509,19 @@ export default function ProductsStockView({
                       </div>
                     </td>
                     <td className="px-4 py-2.5 font-mono text-gray-600">{p.barcode}</td>
-                    <td className="px-4 py-2.5 text-right text-gray-600 font-semibold">
-                      {formatRupiah(p.priceModal)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-bold text-amber-700">
-                      {formatRupiah(p.priceWholesale)}
-                    </td>
                     <td className="px-4 py-2.5 text-right font-extrabold text-agri-700">
                       {formatRupiah(p.priceRetail)}
                     </td>
-                    <td className="px-4 py-2.5 text-center">
+                    <td className="px-4 py-2.5 text-right font-bold text-gray-900">
+                      {formatRupiah(p.priceWholesale)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-gray-600 font-semibold">
+                      {formatRupiah(p.priceModal)}
+                    </td>
+                    <td
+                      className="px-4 py-2.5 text-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           onClick={() => onAdjustStock(p.id, Math.max(0, stock - 1))}
@@ -508,7 +548,10 @@ export default function ProductsStockView({
                         </button>
                       </div>
                     </td>
-                    <td className="px-4 py-2.5 text-center">
+                    <td
+                      className="px-4 py-2.5 text-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           onClick={() => openEditForm(p)}
@@ -535,27 +578,178 @@ export default function ProductsStockView({
         </div>
       </div>
 
-      {/* Modal Tambah / Edit Produk (Simpel + Foto + Detail 3 Harga + Hapus) */}
+      {/* Lingkaran Hijau Tambah Barang di Pojok Kanan Bawah (Floating Action Button) */}
+      <button
+        onClick={() => openNewProductForm()}
+        aria-label="Tambah Produk Baru"
+        title="Tambah Produk Baru"
+        className="fixed bottom-20 right-4 md:bottom-7 md:right-7 z-30 w-14 h-14 rounded-full bg-agri-700 hover:bg-agri-800 active:scale-95 text-white shadow-xl shadow-agri-900/25 border-2 border-white flex items-center justify-center transition"
+      >
+        <Plus className="w-7 h-7 stroke-[2.5]" />
+      </button>
+
+      {/* Bottom Sheet Detail Produk (Persis aplikasi Om Andri sebelumnya: Foto, Kategori, Stok, 3 Harga, Deskripsi, Edit & Hapus) */}
+      {detailProduct && (
+        <div
+          onClick={() => setDetailProduct(null)}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in"
+          >
+            {/* Drag Handle Bar */}
+            <div className="pt-3 pb-1 flex justify-center shrink-0">
+              <div className="w-10 h-1.5 rounded-full bg-gray-300" />
+            </div>
+
+            <div className="px-5 pb-5 pt-2 overflow-y-auto custom-scrollbar space-y-4">
+              {/* Foto Produk Besar */}
+              <div className="w-full h-56 sm:h-60 rounded-2xl overflow-hidden border border-gray-200 bg-gray-100">
+                <img
+                  src={detailProduct.image || '/images/mapan-05-original.jpg'}
+                  alt={detailProduct.name}
+                  onError={(e) => {
+                    e.currentTarget.src = '/images/mapan-05-original.jpg';
+                  }}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+
+              {/* Badge Kategori & Status Stok */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="px-3 py-1.5 rounded-xl bg-agri-800 text-white text-xs font-bold inline-flex items-center gap-1.5">
+                  <span>{detailParentLabel}</span>
+                  <span className="opacity-75">•</span>
+                  <span>
+                    {detailMeta?.emoji} {detailMeta?.label}
+                  </span>
+                </span>
+
+                <span
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 ${
+                    detailStock <= 0
+                      ? 'bg-red-50 text-red-700 border-red-200'
+                      : detailStock <= (detailProduct.minStock || 5)
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-agri-50 text-agri-800 border-agri-200'
+                  }`}
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  <span>
+                    {detailStock} •{' '}
+                    {detailStock <= 0
+                      ? 'Out of Stock'
+                      : detailStock <= (detailProduct.minStock || 5)
+                      ? 'Low Stock'
+                      : 'Stok Aman'}
+                  </span>
+                </span>
+              </div>
+
+              {/* Nama Produk & Barcode */}
+              <div>
+                <h2 className="text-xl font-extrabold text-gray-900 leading-tight">
+                  {detailProduct.name}
+                </h2>
+                <p className="text-[11px] font-mono text-gray-400 mt-0.5">
+                  Barcode: {detailProduct.barcode} • Satuan: {detailProduct.unit || 'Pcs'}
+                </p>
+              </div>
+
+              {/* Kartu Detail 3 Harga */}
+              <div className="p-3.5 rounded-2xl bg-[#f3f6f1] border border-gray-200 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-agri-700 shrink-0">
+                  <Banknote className="w-5 h-5" />
+                </div>
+                <div className="flex-1 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-gray-500">Harga Eceran</span>
+                    <span className="text-base font-black text-agri-700">
+                      {formatRupiah(detailProduct.priceRetail)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-gray-500">Harga Tengkulak</span>
+                    <span className="text-sm font-extrabold text-gray-900">
+                      {formatRupiah(detailProduct.priceWholesale)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-gray-500">
+                      Harga Beli (Supplier)
+                    </span>
+                    <span className="text-sm font-bold text-gray-700">
+                      {formatRupiah(detailProduct.priceModal)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Deskripsi Produk */}
+              <div className="space-y-1.5">
+                <h3 className="text-xs font-extrabold text-gray-700 uppercase tracking-wide">
+                  Deskripsi
+                </h3>
+                <div className="p-3.5 rounded-2xl bg-[#f3f6f1] border border-gray-200 text-xs sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">
+                  {detailProduct.description?.trim()
+                    ? detailProduct.description
+                    : 'Belum ada deskripsi produk. Ketuk Edit Produk untuk menambahkan deskripsi.'}
+                </div>
+              </div>
+
+              {/* Tombol Edit Produk & Hapus */}
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openEditForm(detailProduct)}
+                  className="py-3 px-4 rounded-2xl border-2 border-agri-700 bg-white hover:bg-agri-50 text-agri-800 font-extrabold text-sm flex items-center justify-center gap-2 transition"
+                >
+                  <Edit3 className="w-4 h-4" />
+                  <span>Edit Produk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteClick(detailProduct)}
+                  className="py-3 px-4 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Hapus</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tambah / Edit Produk — Simpel seperti aplikasi Om Andri sebelumnya */}
       {editingProduct && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[92vh] flex flex-col my-auto">
-            <div className="bg-agri-900 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
-              <h3 className="font-bold text-sm">
-                {editingProduct.id ? 'Edit Barang & Harga' : 'Tambah Barang Baru'}
-              </h3>
-              <button onClick={() => setEditingProduct(null)} className="p-1 hover:bg-white/10 rounded-lg">
-                <X className="w-5 h-5" />
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-[#f7f8f5] rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[94vh] flex flex-col">
+            {/* Header Simpel */}
+            <div className="bg-white px-4 py-3.5 border-b border-gray-200 flex items-center justify-between shrink-0">
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-700"
+                aria-label="Kembali"
+              >
+                <ChevronLeft className="w-5 h-5" />
               </button>
+              <h3 className="font-extrabold text-base text-gray-900">
+                {editingProduct.id ? 'Edit Produk' : 'Tambah Produk'}
+              </h3>
+              <div className="w-9" />
             </div>
 
             <form
               onSubmit={handleFormSubmit}
-              className="p-4 sm:p-5 space-y-3.5 text-xs overflow-y-auto custom-scrollbar"
+              className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto custom-scrollbar flex-1"
             >
-              {/* Foto + Nama Produk */}
-              <div className="flex gap-3 items-start">
-                <div className="shrink-0 flex flex-col items-center gap-1.5">
-                  <div className="w-20 h-20 rounded-xl overflow-hidden border border-gray-300 bg-gray-100 relative">
+              {/* Foto Produk (Ketuk untuk tambah/ganti foto) */}
+              <div className="space-y-2">
+                <label className="w-full flex flex-col items-center justify-center bg-white border-2 border-dashed border-agri-300 hover:border-agri-600 rounded-2xl p-3 cursor-pointer transition relative overflow-hidden">
+                  <div className="w-28 h-28 rounded-xl overflow-hidden bg-gray-100 border border-gray-200 relative mb-2">
                     <img
                       src={editingProduct.image || '/images/mapan-05-original.jpg'}
                       alt="Foto Produk"
@@ -565,22 +759,24 @@ export default function ProductsStockView({
                       className="w-full h-full object-cover"
                     />
                     {uploadingPhoto && (
-                      <div className="absolute inset-0 bg-black/50 text-white text-[10px] font-bold flex items-center justify-center">
-                        Memuat...
+                      <div className="absolute inset-0 bg-black/50 text-white text-[11px] font-bold flex items-center justify-center">
+                        Memproses...
                       </div>
                     )}
                   </div>
-                  <label className="w-full text-center px-2 py-1 bg-agri-50 hover:bg-agri-100 text-agri-800 border border-agri-200 rounded-lg font-bold cursor-pointer inline-flex items-center justify-center gap-1 text-[11px]">
-                    <Camera className="w-3 h-3" />
-                    <span>{editingProduct.image ? 'Ganti Foto' : 'Foto'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePhotoChange}
-                      className="hidden"
-                    />
-                  </label>
-                  {editingProduct.image && editingProduct.image !== '/images/mapan-05-original.jpg' && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-agri-800">
+                    <Camera className="w-4 h-4" />
+                    Ketuk untuk tambah / ganti foto produk
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoChange}
+                    className="hidden"
+                  />
+                </label>
+                {editingProduct.image && editingProduct.image !== '/images/mapan-05-original.jpg' && (
+                  <div className="text-center">
                     <button
                       type="button"
                       onClick={() =>
@@ -589,192 +785,223 @@ export default function ProductsStockView({
                           image: '/images/mapan-05-original.jpg',
                         })
                       }
-                      className="text-[10px] text-gray-400 hover:text-red-600 inline-flex items-center gap-0.5"
+                      className="text-[11px] text-gray-500 hover:text-red-600 inline-flex items-center gap-1 font-semibold"
                     >
-                      <RotateCcw className="w-2.5 h-2.5" /> Reset foto
+                      <RotateCcw className="w-3 h-3" /> Kembalikan ke foto default
                     </button>
-                  )}
-                </div>
-
-                <div className="flex-1 space-y-2.5 min-w-0">
-                  <div>
-                    <label className="font-bold text-gray-700 block mb-1">Nama Barang</label>
-                    <input
-                      type="text"
-                      required
-                      value={editingProduct.name}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
-                      placeholder="Contoh: Bibit Jagung Bisi 18"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-agri-500 font-semibold"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2">
-                      <label className="font-bold text-gray-700 block mb-1">Kategori</label>
-                      <select
-                        value={editingProduct.category}
-                        onChange={(e) =>
-                          setEditingProduct({
-                            ...editingProduct,
-                            category: e.target.value,
-                            parentCategory: getParentCategory(e.target.value, customCategories),
-                          })
-                        }
-                        className="w-full px-2.5 py-2 border border-gray-300 rounded-xl bg-white"
-                      >
-                        <optgroup label="🌾 Pertanian">
-                          {pertanianSubs.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.emoji} {c.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="🐄 Peternakan">
-                          {peternakanSubs.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.emoji} {c.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="📦 Lainnya">
-                          {lainnyaSubs.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.emoji} {c.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="font-bold text-gray-700 block mb-1">Satuan</label>
-                      <input
-                        type="text"
-                        value={editingProduct.unit}
-                        onChange={(e) => setEditingProduct({ ...editingProduct, unit: e.target.value })}
-                        placeholder="Pcs/Botol"
-                        className="w-full px-2.5 py-2 border border-gray-300 rounded-xl"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Detail Harga Pengambilan: Harga Beli, Harga di Kulak, Harga Eceran */}
-              <div className="p-3 bg-agri-50/70 rounded-xl border border-agri-200 space-y-2">
-                <p className="font-extrabold text-agri-900 text-[11px] uppercase tracking-wide">
-                  Detail Harga Barang (Rp)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <div>
-                    <label className="font-bold text-gray-700 block mb-1">1. Harga Beli (Modal)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="0"
-                      value={editingProduct.priceModal}
-                      onChange={(e) =>
-                        setEditingProduct({ ...editingProduct, priceModal: e.target.value })
-                      }
-                      className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-white font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-amber-800 block mb-1">
-                      2. Harga Kulak / Ambil
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="0"
-                      value={editingProduct.priceWholesale}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          priceWholesale: e.target.value,
-                        })
-                      }
-                      className="w-full px-3 py-2 border border-amber-300 rounded-xl bg-white font-bold text-amber-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-bold text-agri-800 block mb-1">3. Harga Eceran</label>
-                    <input
-                      type="number"
-                      min="0"
-                      required
-                      placeholder="0"
-                      value={editingProduct.priceRetail}
-                      onChange={(e) =>
-                        setEditingProduct({ ...editingProduct, priceRetail: e.target.value })
-                      }
-                      className="w-full px-3 py-2 border border-agri-400 rounded-xl bg-white font-extrabold text-agri-900"
-                    />
-                  </div>
-                </div>
-                {(Number(editingProduct.priceModal) > 0 || Number(editingProduct.priceRetail) > 0) && (
-                  <div className="flex flex-wrap gap-3 text-[11px] pt-0.5 text-gray-600">
-                    <span>
-                      Untung Kulak:{' '}
-                      <strong className="text-amber-700">
-                        {formatRupiah(
-                          (Number(editingProduct.priceWholesale) || 0) -
-                            (Number(editingProduct.priceModal) || 0)
-                        )}
-                      </strong>
-                    </span>
-                    <span>
-                      Untung Eceran:{' '}
-                      <strong className="text-agri-700">
-                        {formatRupiah(
-                          (Number(editingProduct.priceRetail) || 0) -
-                            (Number(editingProduct.priceModal) || 0)
-                        )}
-                      </strong>
-                    </span>
                   </div>
                 )}
               </div>
 
-              {/* Stok & Barcode Simpel */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="font-bold text-gray-700 block mb-1">
-                    Stok ({activeBranch.name})
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={editingProduct.stock}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, stock: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl font-bold"
-                  />
+              {/* Nama Produk */}
+              <div className="space-y-1.5">
+                <label className="font-extrabold text-gray-800 text-sm block">Nama Produk</label>
+                <input
+                  type="text"
+                  required
+                  value={editingProduct.name}
+                  onChange={(e) => setEditingProduct({ ...editingProduct, name: e.target.value })}
+                  placeholder="Contoh: Fenite 100ml"
+                  className="w-full px-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm font-semibold outline-none focus:ring-2 focus:ring-agri-500"
+                />
+              </div>
+
+              {/* Jenis Produk */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-2 space-y-1.5">
+                  <label className="font-extrabold text-gray-800 text-sm block">Jenis Produk</label>
+                  <div className="relative">
+                    <Shapes className="w-4 h-4 text-agri-700 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <select
+                      value={editingProduct.category}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          category: e.target.value,
+                          parentCategory: getParentCategory(e.target.value, customCategories),
+                        })
+                      }
+                      className="w-full pl-10 pr-8 py-3 bg-white border border-gray-200 rounded-2xl text-xs sm:text-sm font-semibold appearance-none outline-none focus:ring-2 focus:ring-agri-500"
+                    >
+                      <optgroup label="🌾 Pertanian">
+                        {pertanianSubs.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.emoji} {c.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="🐄 Peternakan">
+                        {peternakanSubs.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.emoji} {c.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="📦 Lainnya">
+                        {lainnyaSubs.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.emoji} {c.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
-                <div>
-                  <label className="font-bold text-gray-700 block mb-1">Batas Stok Menipis</label>
+
+                <div className="space-y-1.5">
+                  <label className="font-extrabold text-gray-800 text-sm block">Satuan</label>
                   <input
-                    type="number"
-                    min="1"
-                    value={editingProduct.minStock}
-                    onChange={(e) =>
-                      setEditingProduct({ ...editingProduct, minStock: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-gray-300 rounded-xl"
+                    type="text"
+                    value={editingProduct.unit}
+                    onChange={(e) => setEditingProduct({ ...editingProduct, unit: e.target.value })}
+                    placeholder="Pcs/Botol"
+                    className="w-full px-3 py-3 bg-white border border-gray-200 rounded-2xl text-xs sm:text-sm font-semibold outline-none focus:ring-2 focus:ring-agri-500"
                   />
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-bold text-gray-700">Kode Barcode</label>
+              {/* Harga (Rp): Format persis screenshot (Harga Beli (Supplier), Harga Tengkulak, Harga Eceran) */}
+              <div className="space-y-2">
+                <label className="font-extrabold text-gray-800 text-sm block">Harga (Rp)</label>
+
+                <div className="relative">
+                  <Wallet className="w-4 h-4 text-agri-700 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Harga Beli (Supplier)"
+                    value={editingProduct.priceModal}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, priceModal: e.target.value })
+                    }
+                    className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm font-semibold outline-none focus:ring-2 focus:ring-agri-500"
+                  />
+                </div>
+
+                <div className="relative">
+                  <Store className="w-4 h-4 text-agri-700 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Harga Tengkulak"
+                    value={editingProduct.priceWholesale}
+                    onChange={(e) =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        priceWholesale: e.target.value,
+                      })
+                    }
+                    className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm font-semibold outline-none focus:ring-2 focus:ring-agri-500"
+                  />
+                </div>
+
+                <div className="relative">
+                  <ShoppingBag className="w-4 h-4 text-agri-700 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    placeholder="Harga Eceran"
+                    value={editingProduct.priceRetail}
+                    onChange={(e) =>
+                      setEditingProduct({ ...editingProduct, priceRetail: e.target.value })
+                    }
+                    className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm font-bold outline-none focus:ring-2 focus:ring-agri-500"
+                  />
+                </div>
+              </div>
+
+              {/* Jumlah Stok Stepper Card (Persis screenshot 3) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="font-extrabold text-gray-800 text-sm">
+                    Jumlah Stok ({activeBranch.name})
+                  </label>
+                  <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
+                    <span>Min. Stok:</span>
+                    <input
+                      type="number"
+                      min="1"
+                      value={editingProduct.minStock}
+                      onChange={(e) =>
+                        setEditingProduct({ ...editingProduct, minStock: e.target.value })
+                      }
+                      className="w-12 px-1.5 py-0.5 bg-white border border-gray-200 rounded-lg text-center font-bold text-gray-700"
+                    />
+                  </div>
+                </div>
+
+                <div className="bg-white border border-gray-200 rounded-2xl p-3 flex items-center justify-between gap-4 max-w-xs mx-auto">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        stock: Math.max(0, (Number(editingProduct.stock) || 0) - 1),
+                      })
+                    }
+                    className="w-14 h-12 rounded-xl bg-gray-200 hover:bg-gray-300 active:scale-95 flex items-center justify-center text-gray-700 transition"
+                  >
+                    <Minus className="w-5 h-5" />
+                  </button>
+
+                  <div className="text-center flex-1">
+                    <input
+                      type="number"
+                      min="0"
+                      value={editingProduct.stock}
+                      onChange={(e) =>
+                        setEditingProduct({ ...editingProduct, stock: e.target.value })
+                      }
+                      className="w-full text-center text-2xl font-black text-agri-800 bg-transparent outline-none"
+                    />
+                    <span className="text-[11px] font-semibold text-gray-500 block -mt-0.5">
+                      Stock
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingProduct({
+                        ...editingProduct,
+                        stock: (Number(editingProduct.stock) || 0) + 1,
+                      })
+                    }
+                    className="w-14 h-12 rounded-xl bg-agri-800 hover:bg-agri-900 active:scale-95 flex items-center justify-center text-white transition"
+                  >
+                    <Plus className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Deskripsi (Opsional) */}
+              <div className="space-y-1.5">
+                <label className="font-extrabold text-gray-800 text-sm block">
+                  Deskripsi (Opsional)
+                </label>
+                <textarea
+                  rows={4}
+                  value={editingProduct.description || ''}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, description: e.target.value })
+                  }
+                  placeholder="Masukkan deskripsi produk..."
+                  className="w-full px-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-agri-500 resize-y"
+                />
+              </div>
+
+              {/* Barcode (Scan / Acak) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-extrabold text-gray-800 text-xs">Kode Barcode</label>
                   <button
                     type="button"
                     onClick={() => setShowBarcodePreview((v) => !v)}
                     className="text-[11px] font-bold text-agri-700 hover:underline"
                   >
-                    {showBarcodePreview ? 'Sembunyikan Gambar Barcode' : 'Lihat Gambar Barcode'}
+                    {showBarcodePreview ? 'Sembunyikan Barcode' : 'Lihat Gambar Barcode'}
                   </button>
                 </div>
                 <div className="flex gap-2">
@@ -785,12 +1012,12 @@ export default function ProductsStockView({
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, barcode: e.target.value })
                     }
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-xl font-mono focus:ring-2 focus:ring-agri-500 outline-none"
+                    className="flex-1 px-3 py-2.5 bg-white border border-gray-200 rounded-xl font-mono focus:ring-2 focus:ring-agri-500 outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setScannerMode('form')}
-                    className="px-3 py-2 bg-agri-900 text-white rounded-xl font-bold flex items-center gap-1"
+                    className="px-3 py-2.5 bg-agri-900 text-white rounded-xl font-bold flex items-center gap-1"
                   >
                     <ScanBarcode className="w-4 h-4 text-amber-400" />
                     Scan
@@ -803,47 +1030,37 @@ export default function ProductsStockView({
                         barcode: generateBarcodeValue(products),
                       })
                     }
-                    className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold"
+                    className="px-3 py-2.5 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 rounded-xl font-bold"
                     title="Buat barcode otomatis"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 {showBarcodePreview && editingProduct.barcode && (
-                  <div className="mt-2 p-2 bg-gray-50 rounded-xl border border-gray-200 flex justify-center">
+                  <div className="mt-2 p-2 bg-white rounded-xl border border-gray-200 flex justify-center">
                     <BarcodeBadge value={editingProduct.barcode} />
                   </div>
                 )}
               </div>
 
-              <div className="pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
-                {editingProduct.id ? (
+              {/* Footer Tombol Simpan / Hapus */}
+              <div className="pt-2 flex items-center justify-between gap-2.5">
+                {editingProduct.id && (
                   <button
                     type="button"
                     onClick={() => handleDeleteClick(editingProduct)}
-                    className="px-3.5 py-2.5 bg-red-50 hover:bg-red-100 text-red-700 font-bold rounded-xl inline-flex items-center gap-1.5 border border-red-200"
+                    className="px-4 py-3 bg-red-50 hover:bg-red-100 text-red-700 font-extrabold rounded-2xl inline-flex items-center gap-1.5 border border-red-200"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                     Hapus
                   </button>
-                ) : (
-                  <span />
                 )}
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditingProduct(null)}
-                    className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2.5 bg-agri-700 hover:bg-agri-800 text-white font-extrabold rounded-xl shadow"
-                  >
-                    Simpan
-                  </button>
-                </div>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 px-5 bg-agri-800 hover:bg-agri-900 text-white font-extrabold rounded-2xl text-sm shadow-md transition"
+                >
+                  Simpan Produk
+                </button>
               </div>
             </form>
           </div>

@@ -248,27 +248,34 @@ export async function pullAuthConfigFromCloud() {
 }
 
 // Mapper Supabase <-> App
-const toDbProduct = (p) => ({
-  id: p.id,
-  barcode: p.barcode,
-  name: p.name,
-  category: p.category,
-  image: p.image || '',
-  unit: p.unit || 'Pcs',
-  price_modal: Number(p.priceModal) || 0,
-  price_retail: Number(p.priceRetail) || 0,
-  price_wholesale: Number(p.priceWholesale) || 0,
-  min_stock: Number(p.minStock) || 5,
-  updated_at: new Date().toISOString(),
-});
+const toDbProduct = (p, includeDescription = true) => {
+  const base = {
+    id: p.id,
+    barcode: p.barcode,
+    name: p.name,
+    category: p.category,
+    image: p.image || '',
+    unit: p.unit || 'Pcs',
+    price_modal: Number(p.priceModal) || 0,
+    price_retail: Number(p.priceRetail) || 0,
+    price_wholesale: Number(p.priceWholesale) || 0,
+    min_stock: Number(p.minStock) || 5,
+    updated_at: new Date().toISOString(),
+  };
+  if (includeDescription) {
+    base.description = p.description || '';
+  }
+  return base;
+};
 
-const fromDbProduct = (row) =>
+const fromDbProduct = (row, descMap = {}) =>
   normalizeLegacyCategory({
     id: Number(row.id),
     barcode: row.barcode,
     name: row.name,
     category: row.category,
     image: row.image || '',
+    description: row.description ?? descMap[String(row.id)] ?? '',
     unit: row.unit || 'Pcs',
     priceModal: Number(row.price_modal) || 0,
     priceRetail: Number(row.price_retail) || 0,
@@ -332,11 +339,12 @@ export async function pullFromCloud() {
   const client = getSupabaseClient();
   if (!client) throw new Error('Supabase belum dikonfigurasi.');
 
-  const [bRes, pRes, sRes, tRes] = await Promise.all([
+  const [bRes, pRes, sRes, tRes, descRes] = await Promise.all([
     client.from('branches').select('*').order('created_at', { ascending: true }),
     client.from('products').select('*').order('id', { ascending: true }),
     client.from('branch_stocks').select('*'),
     client.from('transactions').select('*').order('created_at', { ascending: false }).limit(500),
+    client.from('app_settings').select('data').eq('id', 'product_descriptions').maybeSingle(),
   ]);
 
   if (bRes.error) throw bRes.error;
@@ -344,7 +352,17 @@ export async function pullFromCloud() {
   if (sRes.error) throw sRes.error;
   if (tRes.error) throw tRes.error;
 
+  const descMap =
+    !descRes?.error && descRes?.data?.data && typeof descRes.data.data === 'object'
+      ? descRes.data.data
+      : {};
+
   const localFallback = loadLocalState();
+  const localDescMap = Object.fromEntries(
+    (localFallback.products || []).map((p) => [String(p.id), p.description || ''])
+  );
+  const mergedDescMap = { ...localDescMap, ...descMap };
+
   const isCloudEmpty =
     (!bRes.data || bRes.data.length === 0) &&
     (!pRes.data || pRes.data.length === 0) &&
@@ -356,7 +374,9 @@ export async function pullFromCloud() {
   }
 
   const branches = bRes.data?.length ? bRes.data : localFallback.branches;
-  const products = pRes.data?.length ? pRes.data.map(fromDbProduct) : localFallback.products;
+  const products = pRes.data?.length
+    ? pRes.data.map((row) => fromDbProduct(row, mergedDescMap))
+    : localFallback.products;
   const stocks = sRes.data?.length ? {} : { ...localFallback.stocks };
   if (sRes.data?.length) {
     sRes.data.forEach((row) => {
@@ -378,7 +398,20 @@ export async function pushAllToCloud({ branches, products, stocks, transactions 
     if (error) throw error;
   }
   if (products?.length) {
-    const { error } = await client.from('products').upsert(products.map(toDbProduct));
+    let { error } = await client.from('products').upsert(products.map((p) => toDbProduct(p, true)));
+    if (error && /description/i.test(error.message || '')) {
+      const retry = await client
+        .from('products')
+        .upsert(products.map((p) => toDbProduct(p, false)));
+      error = retry.error;
+      const descMap = {};
+      products.forEach((p) => {
+        if (p.description) descMap[String(p.id)] = p.description;
+      });
+      await client
+        .from('app_settings')
+        .upsert({ id: 'product_descriptions', data: descMap, updated_at: new Date().toISOString() });
+    }
     if (error) throw error;
   }
   if (stocks) {
@@ -417,7 +450,14 @@ export async function syncTransactionToCloud(tx, updatedStocksMap, stateContext 
       const usedProductIds = new Set((tx.items || []).map((i) => Number(i.productId)));
       const usedProducts = stateContext.products.filter((p) => usedProductIds.has(Number(p.id)));
       if (usedProducts.length) {
-        await client.from('products').upsert(usedProducts.map(toDbProduct));
+        const res = await client
+          .from('products')
+          .upsert(usedProducts.map((p) => toDbProduct(p, true)));
+        if (res.error && /description/i.test(res.error.message || '')) {
+          await client
+            .from('products')
+            .upsert(usedProducts.map((p) => toDbProduct(p, false)));
+        }
       }
     }
 
@@ -452,8 +492,37 @@ export async function syncProductToCloud(product, branchStocksEntries = [], bran
     if (branchObj) {
       await client.from('branches').upsert(branchObj);
     }
-    const { error: prodErr } = await client.from('products').upsert(toDbProduct(product));
+    let { error: prodErr } = await client.from('products').upsert(toDbProduct(product, true));
+    if (prodErr && /description/i.test(prodErr.message || '')) {
+      const retry = await client.from('products').upsert(toDbProduct(product, false));
+      prodErr = retry.error;
+    }
     if (prodErr) throw prodErr;
+
+    // Selalu simpan deskripsi di app_settings sebagai fallback lintas device
+    try {
+      const existing = await client
+        .from('app_settings')
+        .select('data')
+        .eq('id', 'product_descriptions')
+        .maybeSingle();
+      const prevMap =
+        !existing.error && existing.data?.data && typeof existing.data.data === 'object'
+          ? { ...existing.data.data }
+          : {};
+      if (product.description) {
+        prevMap[String(product.id)] = product.description;
+      } else {
+        delete prevMap[String(product.id)];
+      }
+      await client.from('app_settings').upsert({
+        id: 'product_descriptions',
+        data: prevMap,
+        updated_at: new Date().toISOString(),
+      });
+    } catch {
+      // Abaikan jika app_settings belum tersedia
+    }
 
     if (branchStocksEntries.length) {
       const { error: stockErr } = await client.from('branch_stocks').upsert(

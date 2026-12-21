@@ -227,6 +227,7 @@ export default function App() {
       category: prodInput.category,
       parentCategory: getParentCategory(prodInput.category, customCategories),
       image: prodInput.image || '/images/mapan-05-original.jpg',
+      description: (prodInput.description || '').trim(),
       unit: prodInput.unit || 'Pcs',
       priceModal: Number(prodInput.priceModal) || 0,
       priceRetail: Number(prodInput.priceRetail) || 0,
