@@ -62,13 +62,20 @@ export function normalizeSupabaseUrl(rawUrl) {
   }
 }
 
+const BUILT_IN_SUPABASE_URL = 'https://rmzioqlccqevriziboig.supabase.co';
+const BUILT_IN_SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtemlvcWxjY3FldnJpemlib2lnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4MDMzNzMsImV4cCI6MjExMjM3OTM3M30.UKaJagxqFEmHFjPsFyn4GOmFYcnODzdQf0jyXr3U1rI';
+
 export function hasBuiltInCloudConfig() {
-  return Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
+  return Boolean(
+    (import.meta.env.VITE_SUPABASE_URL || BUILT_IN_SUPABASE_URL) &&
+      (import.meta.env.VITE_SUPABASE_ANON_KEY || BUILT_IN_SUPABASE_ANON_KEY)
+  );
 }
 
 export function getCloudConfig() {
-  const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
-  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+  const envUrl = import.meta.env.VITE_SUPABASE_URL || BUILT_IN_SUPABASE_URL;
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY || BUILT_IN_SUPABASE_ANON_KEY;
   const saved = readJson(STORAGE_KEYS.CLOUD_CONFIG, null);
   if (saved?.url && saved?.anonKey) {
     return { url: normalizeSupabaseUrl(saved.url), anonKey: saved.anonKey.trim() };
