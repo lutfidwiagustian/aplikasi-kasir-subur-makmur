@@ -28,6 +28,10 @@ import {
   saveCustomCategories,
   syncCustomCategoriesToCloud,
   pullCustomCategoriesFromCloud,
+  loadExpenses,
+  saveExpenses,
+  syncExpensesToCloud,
+  pullExpensesFromCloud,
 } from './services/storageService';
 import PosView from './components/PosView';
 import ReportsView from './components/ReportsView';
@@ -43,6 +47,7 @@ export default function App() {
   const [session, setSession] = useState(() => loadSession());
   const [authConfig, setAuthConfig] = useState(() => loadAuthConfig());
   const [customCategories, setCustomCategories] = useState(() => loadCustomCategories());
+  const [expenses, setExpenses] = useState(() => loadExpenses());
   const [cloudConfig] = useState(() => getCloudConfig());
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -61,14 +66,16 @@ export default function App() {
   const refreshFromCloud = async () => {
     if (!isCloudConnected) return;
     try {
-      const [cloudData, cloudAuth, cloudCats] = await Promise.all([
+      const [cloudData, cloudAuth, cloudCats, cloudExps] = await Promise.all([
         pullFromCloud(),
         pullAuthConfigFromCloud(),
         pullCustomCategoriesFromCloud(),
+        pullExpensesFromCloud(),
       ]);
       setState(cloudData);
       if (cloudAuth) setAuthConfig(cloudAuth);
       if (cloudCats) setCustomCategories(cloudCats);
+      if (cloudExps) setExpenses(cloudExps);
       setCloudNotice('');
     } catch (err) {
       setCloudNotice(`Sinkron Cloud gagal: ${err?.message || 'Periksa koneksi / SQL schema'}`);
@@ -335,6 +342,33 @@ export default function App() {
     syncCustomCategoriesToCloud(next);
   };
 
+  const handleAddExpense = (expInput) => {
+    const newExp = {
+      id: `exp-${Date.now()}`,
+      branchId: expInput.branchId,
+      branchName: expInput.branchName,
+      category: expInput.category,
+      description: expInput.description,
+      amount: Number(expInput.amount) || 0,
+      date: expInput.date || new Date().toISOString(),
+      createdBy: session.userName,
+      createdAt: new Date().toISOString(),
+    };
+    const next = saveExpenses([newExp, ...expenses]);
+    setExpenses(next);
+    syncExpensesToCloud(next).then((res) => {
+      if (res && !res.ok && !res.skipped) {
+        setCloudNotice(`Biaya tersimpan lokal, gagal kirim ke Cloud: ${res.error}`);
+      }
+    });
+  };
+
+  const handleDeleteExpense = (expId) => {
+    const next = saveExpenses(expenses.filter((e) => e.id !== expId));
+    setExpenses(next);
+    syncExpensesToCloud(next);
+  };
+
   // Jika belum login, tampilkan Layar Login Berpassword
   if (!session.isAuthenticated) {
     return (
@@ -468,9 +502,13 @@ export default function App() {
           {activeTab === 'reports' && (
             <ReportsView
               transactions={state.transactions}
+              expenses={expenses}
               branches={state.branches}
+              activeBranch={activeBranch}
               role={session.role}
               onSelectReceipt={(tx) => setActiveReceipt(tx)}
+              onAddExpense={handleAddExpense}
+              onDeleteExpense={handleDeleteExpense}
             />
           )}
 
@@ -537,6 +575,7 @@ export default function App() {
           onResetReports={async () => {
             await clearAllTransactionsInCloud();
             setState((prev) => ({ ...prev, transactions: [] }));
+            setExpenses([]);
           }}
         />
       </div>

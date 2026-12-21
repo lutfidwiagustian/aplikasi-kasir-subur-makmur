@@ -16,6 +16,7 @@ const STORAGE_KEYS = {
   SESSION: 'sm_pos_session_v1',
   AUTH_CONFIG: 'sm_pos_auth_config_v1',
   CUSTOM_CATEGORIES: 'sm_pos_custom_categories_v1',
+  OPERATIONAL_EXPENSES: 'sm_pos_expenses_v1',
 };
 
 export const DEFAULT_AUTH_CONFIG = {
@@ -208,6 +209,52 @@ export async function pullCustomCategoriesFromCloud() {
       .maybeSingle();
     if (!error && Array.isArray(data?.data)) {
       return saveCustomCategories(data.data);
+    }
+  } catch {
+    // Abaikan jika tabel app_settings belum ada
+  }
+  return null;
+}
+
+export function loadExpenses() {
+  const list = readJson(STORAGE_KEYS.OPERATIONAL_EXPENSES, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveExpenses(list) {
+  const next = Array.isArray(list) ? list : [];
+  writeJson(STORAGE_KEYS.OPERATIONAL_EXPENSES, next);
+  return next;
+}
+
+export async function syncExpensesToCloud(list) {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, skipped: true };
+  try {
+    const { error } = await client.from('app_settings').upsert({
+      id: 'operational_expenses',
+      data: list,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw error;
+    return { ok: true };
+  } catch (err) {
+    console.warn('Cloud sync expenses warning:', err);
+    return { ok: false, error: err?.message || 'Gagal sinkron biaya operasional' };
+  }
+}
+
+export async function pullExpensesFromCloud() {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data, error } = await client
+      .from('app_settings')
+      .select('data')
+      .eq('id', 'operational_expenses')
+      .maybeSingle();
+    if (!error && Array.isArray(data?.data)) {
+      return saveExpenses(data.data);
     }
   } catch {
     // Abaikan jika tabel app_settings belum ada
@@ -565,11 +612,17 @@ export async function deleteProductFromCloud(productId) {
 
 export async function clearAllTransactionsInCloud() {
   writeJson(STORAGE_KEYS.TRANSACTIONS, []);
+  writeJson(STORAGE_KEYS.OPERATIONAL_EXPENSES, []);
   const client = getSupabaseClient();
   if (!client) return;
   try {
     const { error } = await client.from('transactions').delete().neq('id', '');
     if (error) throw error;
+    await client.from('app_settings').upsert({
+      id: 'operational_expenses',
+      data: [],
+      updated_at: new Date().toISOString(),
+    });
   } catch (err) {
     console.warn('Cloud clear transactions warning:', err);
   }

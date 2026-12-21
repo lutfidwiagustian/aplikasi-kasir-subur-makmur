@@ -12,42 +12,81 @@ import {
   PackagePlus,
   Ban,
   ShieldAlert,
+  Plus,
+  Trash2,
+  ReceiptText,
+  X,
 } from 'lucide-react';
-import { formatDateTime, formatRupiah } from '../utils/formatters';
+import { formatDateShort, formatDateTime, formatRupiah } from '../utils/formatters';
 
-export default function ReportsView({ transactions, branches, onSelectReceipt, role }) {
+const EXPENSE_CATEGORIES = [
+  'Listrik & Air',
+  'Gaji Karyawan',
+  'Bensin & Transport',
+  'Sewa Tempat',
+  'Plastik & Kemasan',
+  'Lain-lain',
+];
+
+export default function ReportsView({
+  transactions,
+  expenses = [],
+  branches,
+  activeBranch,
+  onSelectReceipt,
+  onAddExpense,
+  onDeleteExpense,
+  role,
+}) {
   const [period, setPeriod] = useState('monthly'); // 'daily' | 'weekly' | 'monthly' | 'all' | 'custom'
   const [branchFilter, setBranchFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'sale' | 'purchase' | 'voided'
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [expCategory, setExpCategory] = useState(EXPENSE_CATEGORIES[0]);
+  const [expDescription, setExpDescription] = useState('');
+  const [expAmount, setExpAmount] = useState('');
+  const [expDate, setExpDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [expBranchId, setExpBranchId] = useState(activeBranch?.id || branches[0]?.id || 'pusat');
 
-  const periodFilteredTx = useMemo(() => {
+  const matchesFilter = (itemBranchId, isoDate) => {
+    if (branchFilter !== 'all' && itemBranchId !== branchFilter) return false;
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const sevenDaysAgo = new Date(startOfToday.getTime() - 6 * 86400 * 1000);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const d = new Date(isoDate);
 
-    return transactions
-      .filter((t) => {
-        if (branchFilter !== 'all' && t.branchId !== branchFilter) return false;
-        const txDate = new Date(t.createdAt);
+    if (period === 'daily') return d >= startOfToday;
+    if (period === 'weekly') return d >= sevenDaysAgo;
+    if (period === 'monthly') return d >= startOfMonth;
+    if (period === 'custom') {
+      if (startDate && d < new Date(startDate)) return false;
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        if (d > end) return false;
+      }
+    }
+    return true;
+  };
 
-        if (period === 'daily') return txDate >= startOfToday;
-        if (period === 'weekly') return txDate >= sevenDaysAgo;
-        if (period === 'monthly') return txDate >= startOfMonth;
-        if (period === 'custom') {
-          if (startDate && txDate < new Date(startDate)) return false;
-          if (endDate) {
-            const end = new Date(endDate);
-            end.setHours(23, 59, 59, 999);
-            if (txDate > end) return false;
-          }
-        }
-        return true;
-      })
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }, [transactions, branchFilter, period, startDate, endDate]);
+  const periodFilteredTx = useMemo(
+    () =>
+      transactions
+        .filter((t) => matchesFilter(t.branchId, t.createdAt))
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+    [transactions, branchFilter, period, startDate, endDate]
+  );
+
+  const periodFilteredExpenses = useMemo(
+    () =>
+      expenses
+        .filter((e) => matchesFilter(e.branchId, e.date || e.createdAt))
+        .sort((a, b) => new Date(b.date || b.createdAt) - new Date(a.date || a.createdAt)),
+    [expenses, branchFilter, period, startDate, endDate]
+  );
 
   const filteredTx = useMemo(() => {
     return periodFilteredTx.filter((t) => {
@@ -74,21 +113,53 @@ export default function ReportsView({ transactions, branches, onSelectReceipt, r
     const totalHpp = sales.reduce((s, t) => s + (t.totalModal || 0), 0);
     const grossProfit = totalOmzet - totalHpp;
     const marginPct = totalOmzet > 0 ? Math.round((grossProfit / totalOmzet) * 1000) / 10 : 0;
+    const totalOperational = periodFilteredExpenses.reduce(
+      (s, e) => s + (Number(e.amount) || 0),
+      0
+    );
+    const netProfit = grossProfit - totalOperational;
+    const netMarginPct = totalOmzet > 0 ? Math.round((netProfit / totalOmzet) * 1000) / 10 : 0;
     const totalKulaan = purchases.reduce((s, t) => s + t.total, 0);
-    const netCashflow = totalOmzet - totalKulaan;
+    const netCashflow = totalOmzet - totalKulaan - totalOperational;
 
     return {
       salesCount: sales.length,
       purchaseCount: purchases.length,
       voidedCount: voidedLogs.length,
+      expenseCount: periodFilteredExpenses.length,
       totalOmzet,
       totalHpp,
       grossProfit,
       marginPct,
+      totalOperational,
+      netProfit,
+      netMarginPct,
       totalKulaan,
       netCashflow,
     };
-  }, [periodFilteredTx, voidedLogs]);
+  }, [periodFilteredTx, periodFilteredExpenses, voidedLogs]);
+
+  const handleAddExpenseSubmit = (e) => {
+    e.preventDefault();
+    const numericAmount = Number(expAmount) || 0;
+    if (numericAmount <= 0) return;
+    const branchObj = branches.find((b) => b.id === expBranchId) || branches[0];
+    const dateIso = expDate
+      ? new Date(`${expDate}T12:00:00`).toISOString()
+      : new Date().toISOString();
+
+    onAddExpense?.({
+      branchId: branchObj?.id || 'pusat',
+      branchName: branchObj?.name || 'Subur Makmur Pusat',
+      category: expCategory,
+      description: expDescription.trim() || expCategory,
+      amount: numericAmount,
+      date: dateIso,
+    });
+    setExpDescription('');
+    setExpAmount('');
+    setExpenseModalOpen(false);
+  };
 
   // Top selling products (hanya nota aktif, tidak termasuk VOID)
   const topProducts = useMemo(() => {
@@ -163,7 +234,24 @@ export default function ReportsView({ transactions, branches, onSelectReceipt, r
         t.voidedBy || '',
       ];
     });
-    const csv = [header, ...rows]
+    const expenseRows = isOwner
+      ? periodFilteredExpenses.map((e) => [
+          e.id,
+          formatDateShort(e.date || e.createdAt),
+          'SELESAI',
+          `Biaya Operasional (${e.category})`,
+          e.branchName,
+          e.createdBy || 'Owner',
+          e.description || '-',
+          'Kas Toko',
+          -Number(e.amount || 0),
+          0,
+          -Number(e.amount || 0),
+          '',
+          '',
+        ])
+      : [];
+    const csv = [header, ...rows, ...expenseRows]
       .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
       .join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -248,7 +336,7 @@ export default function ReportsView({ transactions, branches, onSelectReceipt, r
       </div>
 
       {/* Ringkasan Rugi Laba */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between text-xs text-gray-500 font-semibold">
             <span>Total Omzet Penjualan</span>
@@ -262,7 +350,7 @@ export default function ReportsView({ transactions, branches, onSelectReceipt, r
 
         <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between text-xs text-gray-500 font-semibold">
-            <span>Laba Kotor (Rugi / Laba)</span>
+            <span>Laba Kotor (Omzet - HPP)</span>
             <Wallet className="w-4 h-4 text-emerald-600" />
           </div>
           <p className="text-xl font-extrabold text-emerald-700 mt-1.5">
@@ -277,34 +365,174 @@ export default function ReportsView({ transactions, branches, onSelectReceipt, r
 
         <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between text-xs text-gray-500 font-semibold">
-            <span>Total Belanja Kulaan</span>
-            <ShoppingBag className="w-4 h-4 text-amber-600" />
+            <span>Biaya Operasional</span>
+            {role === 'owner' ? (
+              <button
+                onClick={() => {
+                  setExpBranchId(activeBranch?.id || branches[0]?.id || 'pusat');
+                  setExpenseModalOpen(true);
+                }}
+                className="px-2 py-0.5 bg-red-50 hover:bg-red-100 text-red-700 rounded-lg font-extrabold text-[11px] inline-flex items-center gap-1 border border-red-200"
+              >
+                <Plus className="w-3 h-3" /> Catat
+              </button>
+            ) : (
+              <ReceiptText className="w-4 h-4 text-red-500" />
+            )}
           </div>
-          <p className="text-xl font-extrabold text-amber-700 mt-1.5">
-            {formatRupiah(summary.totalKulaan)}
+          <p className="text-xl font-extrabold text-red-600 mt-1.5">
+            {role === 'owner' ? formatRupiah(summary.totalOperational) : 'Khusus Owner'}
           </p>
-          <p className="text-[11px] text-gray-500 mt-1">{summary.purchaseCount} Nota Kulaan</p>
+          <p className="text-[11px] text-gray-500 mt-1">
+            {role === 'owner'
+              ? `${summary.expenseCount} catatan (listrik, gaji, bensin, dll)`
+              : 'Khusus Owner'}
+          </p>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm">
-          <div className="flex items-center justify-between text-xs text-gray-500 font-semibold">
-            <span>Arus Kas (Omzet - Kulaan)</span>
-            {summary.netCashflow >= 0 ? (
-              <TrendingUp className="w-4 h-4 text-agri-600" />
+        <div
+          className={`rounded-2xl p-4 border shadow-sm ${
+            role === 'owner' && summary.netProfit < 0
+              ? 'bg-red-50/70 border-red-200'
+              : 'bg-agri-50/70 border-agri-200'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-bold text-gray-700">
+            <span>Laba Bersih Akhir</span>
+            {summary.netProfit >= 0 ? (
+              <TrendingUp className="w-4 h-4 text-agri-700" />
             ) : (
               <TrendingDown className="w-4 h-4 text-red-600" />
             )}
           </div>
           <p
-            className={`text-xl font-extrabold mt-1.5 ${
-              summary.netCashflow >= 0 ? 'text-agri-800' : 'text-red-600'
+            className={`text-xl font-black mt-1.5 ${
+              role !== 'owner'
+                ? 'text-gray-700'
+                : summary.netProfit >= 0
+                ? 'text-agri-800'
+                : 'text-red-600'
             }`}
           >
-            {role === 'owner' ? formatRupiah(summary.netCashflow) : 'Khusus Owner'}
+            {role === 'owner' ? formatRupiah(summary.netProfit) : 'Khusus Owner'}
           </p>
-          <p className="text-[11px] text-gray-500 mt-1">Selisih uang masuk &amp; belanja stok</p>
+          <p className="text-[11px] text-gray-600 mt-1">
+            {role === 'owner'
+              ? `Laba Kotor - Operasional (Margin ${summary.netMarginPct}%)`
+              : 'Khusus Owner'}
+          </p>
         </div>
       </div>
+
+      {/* Ringkasan Belanja Kulaan & Arus Kas */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-500 font-semibold">Total Belanja Kulaan</p>
+            <p className="text-lg font-extrabold text-amber-700 mt-0.5">
+              {formatRupiah(summary.totalKulaan)}
+            </p>
+            <p className="text-[11px] text-gray-500">{summary.purchaseCount} Nota Kulaan</p>
+          </div>
+          <ShoppingBag className="w-6 h-6 text-amber-500 opacity-80" />
+        </div>
+
+        <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-500 font-semibold">
+              Arus Kas Bersih (Omzet - Kulaan - Operasional)
+            </p>
+            <p
+              className={`text-lg font-extrabold mt-0.5 ${
+                role !== 'owner'
+                  ? 'text-gray-700'
+                  : summary.netCashflow >= 0
+                  ? 'text-agri-800'
+                  : 'text-red-600'
+              }`}
+            >
+              {role === 'owner' ? formatRupiah(summary.netCashflow) : 'Khusus Owner'}
+            </p>
+            <p className="text-[11px] text-gray-500">Uang kas riil keluar &amp; masuk</p>
+          </div>
+          {summary.netCashflow >= 0 ? (
+            <TrendingUp className="w-6 h-6 text-agri-600 opacity-80" />
+          ) : (
+            <TrendingDown className="w-6 h-6 text-red-600 opacity-80" />
+          )}
+        </div>
+      </div>
+
+      {/* Daftar & Input Biaya Operasional Toko (Khusus Owner) */}
+      {role === 'owner' && (
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold text-gray-800 flex items-center gap-2">
+                <ReceiptText className="w-4 h-4 text-red-600" />
+                Pengeluaran Operasional Toko
+              </h3>
+              <p className="text-[11px] text-gray-500">
+                Listrik, air, bensin, gaji karyawan, sewa tempat, plastik kemasan, dll.
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                setExpBranchId(activeBranch?.id || branches[0]?.id || 'pusat');
+                setExpenseModalOpen(true);
+              }}
+              className="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-xs inline-flex items-center gap-1.5 shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Catat Biaya Operasional
+            </button>
+          </div>
+
+          {periodFilteredExpenses.length === 0 ? (
+            <p className="p-5 text-center text-xs text-gray-400">
+              Belum ada biaya operasional tercatat pada periode ini.
+            </p>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {periodFilteredExpenses.map((exp) => (
+                <div
+                  key={exp.id}
+                  className="px-4 py-3 flex items-center justify-between gap-3 text-xs hover:bg-gray-50"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 font-bold text-[10px] border border-red-200">
+                        {exp.category}
+                      </span>
+                      <span className="font-bold text-gray-900">{exp.description}</span>
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      {formatDateShort(exp.date || exp.createdAt)} • {exp.branchName} • Dicatat oleh{' '}
+                      {exp.createdBy || 'Owner'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="font-extrabold text-red-600">
+                      -{formatRupiah(exp.amount)}
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (window.confirm(`Hapus catatan biaya "${exp.description}"?`)) {
+                          onDeleteExpense?.(exp.id);
+                        }
+                      }}
+                      className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg"
+                      title="Hapus biaya"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Grafik & Produk Terlaris */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -628,6 +856,111 @@ export default function ReportsView({ transactions, branches, onSelectReceipt, r
           </div>
         )}
       </div>
+
+      {/* Modal Catat Biaya Operasional */}
+      {expenseModalOpen && role === 'owner' && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="bg-red-700 text-white px-5 py-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <ReceiptText className="w-4 h-4" />
+                <span>Catat Biaya Operasional</span>
+              </div>
+              <button
+                onClick={() => setExpenseModalOpen(false)}
+                className="p-1 hover:bg-white/10 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddExpenseSubmit} className="p-5 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Kategori Biaya</label>
+                  <select
+                    value={expCategory}
+                    onChange={(e) => setExpCategory(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-white font-semibold"
+                  >
+                    {EXPENSE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Tanggal</label>
+                  <input
+                    type="date"
+                    required
+                    value={expDate}
+                    onChange={(e) => setExpDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Cabang</label>
+                <select
+                  value={expBranchId}
+                  onChange={(e) => setExpBranchId(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl bg-white font-semibold"
+                >
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Keterangan</label>
+                <input
+                  type="text"
+                  required
+                  value={expDescription}
+                  onChange={(e) => setExpDescription(e.target.value)}
+                  placeholder="Contoh: Token listrik toko / Gaji kasir / Bensin"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-red-500"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Nominal Biaya (Rp)</label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={expAmount}
+                  onChange={(e) => setExpAmount(e.target.value)}
+                  placeholder="Contoh: 150000"
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm font-extrabold outline-none focus:ring-2 focus:ring-red-500"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setExpenseModalOpen(false)}
+                  className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-extrabold rounded-xl shadow"
+                >
+                  Simpan Biaya
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
