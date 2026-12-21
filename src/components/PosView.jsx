@@ -204,6 +204,24 @@ export default function PosView({
     );
   };
 
+  const setDirectQty = (productId, rawVal) => {
+    const parsed = parseInt(rawVal, 10);
+    if (Number.isNaN(parsed) || parsed < 1) return;
+    const stock = getStock(productId);
+    if (txType === 'sale' && parsed > stock) {
+      showToast(`Maksimal stok tersedia: ${stock}`, 'error');
+      setCart((prev) =>
+        prev.map((item) =>
+          item.productId === productId ? { ...item, qty: Math.max(1, stock) } : item
+        )
+      );
+      return;
+    }
+    setCart((prev) =>
+      prev.map((item) => (item.productId === productId ? { ...item, qty: parsed } : item))
+    );
+  };
+
   const updateItemTier = (productId, tier) => {
     setCart((prev) =>
       prev.map((item) => {
@@ -408,14 +426,22 @@ export default function PosView({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => updateQty(item.productId, -1)}
                       className="w-8 h-8 rounded-lg bg-white border border-gray-300 flex items-center justify-center hover:bg-gray-100 active:scale-95"
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
-                    <span className="w-7 text-center text-sm font-extrabold">{item.qty}</span>
+                    <input
+                      type="number"
+                      min="1"
+                      value={item.qty}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setDirectQty(item.productId, e.target.value)}
+                      className="w-12 h-8 text-center text-sm font-extrabold bg-white border border-gray-300 rounded-lg outline-none focus:ring-2 focus:ring-agri-500"
+                      aria-label="Jumlah barang"
+                    />
                     <button
                       onClick={() => updateQty(item.productId, 1)}
                       className="w-8 h-8 rounded-lg bg-white border border-gray-300 flex items-center justify-center hover:bg-gray-100 active:scale-95"
@@ -481,6 +507,30 @@ export default function PosView({
               className="w-36 text-right px-2.5 py-2 border border-gray-300 rounded-xl font-bold"
             />
           </div>
+          {total > 0 && (
+            <div className="flex flex-wrap justify-end gap-1.5">
+              {[
+                { label: 'Pas', val: total },
+                { label: '50rb', val: 50000 },
+                { label: '100rb', val: 100000 },
+                { label: '200rb', val: 200000 },
+                { label: '500rb', val: 500000 },
+              ].map((btn) => (
+                <button
+                  key={btn.label}
+                  type="button"
+                  onClick={() => setPaidInput(String(btn.val))}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    Number(paidInput) === btn.val
+                      ? 'bg-agri-700 text-white border-agri-700'
+                      : 'bg-gray-100 hover:bg-agri-50 text-gray-700 border-gray-200'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex justify-between items-center text-gray-600">
             <span>Kembalian</span>
             <span className="font-extrabold text-emerald-700">{formatRupiah(changeAmount)}</span>

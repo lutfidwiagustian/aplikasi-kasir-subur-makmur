@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { Camera, X, Keyboard } from 'lucide-react';
+import { Camera, X, Keyboard, RefreshCw } from 'lucide-react';
 
 function playBeep() {
   try {
@@ -25,41 +25,68 @@ export default function BarcodeScannerModal({ isOpen, onClose, onScan, title = '
   const scannerRef = useRef(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [manualCode, setManualCode] = useState('');
+  const [retryTick, setRetryTick] = useState(0);
   const regionId = 'sm-barcode-reader';
 
   useEffect(() => {
     if (!isOpen) return;
     let isMounted = true;
+    setErrorMsg('');
+
+    // Minta izin kamera Android runtime jika berjalan di dalam APK
+    if (window.AndroidNative?.hasCameraAccess && !window.AndroidNative.hasCameraAccess()) {
+      window.AndroidNative.requestCameraPermission?.();
+    }
+
     const html5QrCode = new Html5Qrcode(regionId);
     scannerRef.current = html5QrCode;
 
-    Html5Qrcode.getCameras()
-      .then((devices) => {
+    const onSuccess = (decodedText) => {
+      if (!isMounted) return;
+      playBeep();
+      onScan(decodedText.trim());
+      onClose();
+    };
+
+    const startWithFallback = async () => {
+      try {
+        const devices = await Html5Qrcode.getCameras();
         if (!isMounted) return;
-        if (!devices || devices.length === 0) {
-          setErrorMsg('Kamera tidak ditemukan. Gunakan scanner USB/Bluetooth atau ketik kode barcode di bawah.');
+
+        if (devices && devices.length > 0) {
+          const backCam =
+            devices.find((d) => /back|rear|environment/i.test(d.label)) ||
+            devices[devices.length - 1];
+          await html5QrCode.start(
+            backCam.id,
+            { fps: 10, qrbox: { width: 250, height: 140 } },
+            onSuccess,
+            () => {}
+          );
           return;
         }
-        const backCam =
-          devices.find((d) => /back|rear|environment/i.test(d.label)) || devices[devices.length - 1];
+      } catch {
+        // Lanjut ke fallback facingMode environment
+      }
 
-        return html5QrCode.start(
-          backCam.id,
+      try {
+        if (!isMounted) return;
+        await html5QrCode.start(
+          { facingMode: 'environment' },
           { fps: 10, qrbox: { width: 250, height: 140 } },
-          (decodedText) => {
-            if (!isMounted) return;
-            playBeep();
-            onScan(decodedText.trim());
-            onClose();
-          },
+          onSuccess,
           () => {}
         );
-      })
-      .catch(() => {
+      } catch {
         if (isMounted) {
-          setErrorMsg('Akses kamera ditolak atau tidak tersedia di perangkat ini. Ketik kode barcode di bawah.');
+          setErrorMsg(
+            'Akses kamera belum diizinkan atau tidak tersedia. Klik "Coba Ulang Kamera" setelah mengizinkan kamera, atau ketik/scan pakai scanner USB di bawah.'
+          );
         }
-      });
+      }
+    };
+
+    startWithFallback();
 
     return () => {
       isMounted = false;
@@ -74,7 +101,7 @@ export default function BarcodeScannerModal({ isOpen, onClose, onScan, title = '
         }
       }
     };
-  }, [isOpen, onClose, onScan]);
+  }, [isOpen, onClose, onScan, retryTick]);
 
   if (!isOpen) return null;
 
@@ -108,9 +135,20 @@ export default function BarcodeScannerModal({ isOpen, onClose, onScan, title = '
           <div className="relative bg-gray-900 rounded-xl overflow-hidden min-h-[240px] flex items-center justify-center">
             <div id={regionId} className="w-full" />
             {errorMsg && (
-              <div className="absolute inset-0 bg-gray-900/95 text-white p-6 flex flex-col items-center justify-center text-center text-sm">
-                <Camera className="w-10 h-10 text-amber-400 mb-2 opacity-80" />
-                <p className="text-gray-200">{errorMsg}</p>
+              <div className="absolute inset-0 bg-gray-900/95 text-white p-6 flex flex-col items-center justify-center text-center text-xs space-y-3">
+                <Camera className="w-10 h-10 text-amber-400 opacity-80" />
+                <p className="text-gray-200 leading-relaxed">{errorMsg}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.AndroidNative?.requestCameraPermission?.();
+                    setRetryTick((t) => t + 1);
+                  }}
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-amber-950 font-extrabold rounded-xl inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Coba Ulang Kamera
+                </button>
               </div>
             )}
           </div>

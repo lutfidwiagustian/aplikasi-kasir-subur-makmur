@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer, X, Share2, FileText, Ban, AlertTriangle } from 'lucide-react';
+import { Printer, X, Share2, FileText, Ban, AlertTriangle, Bluetooth } from 'lucide-react';
 import { formatDateTime, formatRupiah } from '../utils/formatters';
 
 function ReceiptContent({ transaction, branch, paperSize }) {
@@ -238,8 +238,148 @@ export default function ReceiptModal({ transaction, branch, onClose, onVoidTrans
   const portalTarget =
     typeof document !== 'undefined' ? document.getElementById('sm-print-portal') : null;
 
+  const escapeHtml = (str) =>
+    String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const buildAndroidPrintHtml = () => {
+    const pageCss =
+      paperSize === '58mm'
+        ? '@page { size: 58mm auto; margin: 1.5mm; } body { width: 55mm; font-size: 13px; }'
+        : paperSize === '80mm'
+        ? '@page { size: 80mm auto; margin: 2mm; } body { width: 74mm; font-size: 14px; }'
+        : '@page { size: A4 portrait; margin: 10mm; } body { width: 100%; max-width: 185mm; font-size: 14px; }';
+
+    const itemsHtml = (transaction.items || [])
+      .map(
+        (i) => `
+        <div style="margin-bottom:8px;">
+          <div style="font-weight:800;font-size:15px;">${escapeHtml(i.name)}</div>
+          <div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;">
+            <span>${i.qty} x ${escapeHtml(formatRupiah(i.unitPrice))}${i.tier === 'wholesale' ? ' (Grosir)' : ''}</span>
+            <span style="font-weight:900;">${escapeHtml(formatRupiah(i.subtotal))}</span>
+          </div>
+        </div>`
+      )
+      .join('');
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; font-family: sans-serif; color: #000; }
+  ${pageCss}
+  body { margin: 0 auto; padding: 6px; background: #fff; }
+  .row { display: flex; justify-content: space-between; gap: 8px; margin: 3px 0; }
+  .dash { border-top: 2px dashed #000; margin: 8px 0; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:8px;">
+    <img src="images/logo-subur-makmur.png" style="width:70px;height:70px;object-fit:contain;margin-bottom:4px;" />
+    <div style="font-size:20px;font-weight:900;">SUBUR MAKMUR</div>
+    <div style="font-size:11px;font-weight:800;letter-spacing:1px;">AGRICULTURE &amp; CATTLE</div>
+    <div style="font-size:13px;font-weight:700;margin-top:3px;">${escapeHtml(branch?.name || transaction.branchName)}</div>
+    ${branch?.address ? `<div style="font-size:11px;font-weight:600;">${escapeHtml(branch.address)}</div>` : ''}
+    ${branch?.phone ? `<div style="font-size:11px;font-weight:700;">WA/Telp: ${escapeHtml(branch.phone)}</div>` : ''}
+  </div>
+  ${
+    isVoided
+      ? `<div style="border:2px solid #000;padding:6px;text-align:center;margin-bottom:8px;">
+           <div style="font-weight:900;font-size:15px;">*** VOID / DIBATALKAN ***</div>
+           <div style="font-size:12px;font-weight:700;">Alasan: ${escapeHtml(transaction.voidReason || '-')}</div>
+         </div>`
+      : ''
+  }
+  <div style="text-align:center;border:2px solid #000;padding:4px;font-weight:900;font-size:13px;margin-bottom:8px;">
+    ${isPurchase ? 'NOTA KULAAN (STOK MASUK)' : 'NOTA PEMBELIAN'}${isVoided ? ' [VOID]' : ''}
+  </div>
+  <div style="font-size:13px;font-weight:600;">
+    <div class="row"><span>No. Nota</span><b>${escapeHtml(transaction.invoiceNumber)}</b></div>
+    <div class="row"><span>Tanggal</span><b>${escapeHtml(formatDateTime(transaction.createdAt))}</b></div>
+    <div class="row"><span>Kasir</span><b>${escapeHtml(transaction.cashierName)}</b></div>
+    <div class="row"><span>${isPurchase ? 'Supplier' : 'Pelanggan'}</span><b>${escapeHtml(transaction.counterpartyName || 'Umum')}</b></div>
+  </div>
+  <div class="dash" style="${isVoided ? 'text-decoration:line-through;' : ''}">
+    ${itemsHtml}
+  </div>
+  <div class="dash" style="font-size:14px;font-weight:700;${isVoided ? 'text-decoration:line-through;' : ''}">
+    <div class="row"><span>Subtotal</span><span>${escapeHtml(formatRupiah(transaction.subtotal))}</span></div>
+    ${transaction.discount > 0 ? `<div class="row"><span>Diskon</span><span>-${escapeHtml(formatRupiah(transaction.discount))}</span></div>` : ''}
+    <div class="row" style="font-size:20px;font-weight:900;border-top:2px solid #000;border-bottom:2px solid #000;padding:6px 0;margin:6px 0;">
+      <span>TOTAL</span><span>${escapeHtml(formatRupiah(transaction.total))}</span>
+    </div>
+    <div class="row"><span>Bayar (${escapeHtml(transaction.paymentMethod)})</span><span>${escapeHtml(formatRupiah(transaction.paidAmount))}</span></div>
+    <div class="row" style="font-weight:900;font-size:15px;"><span>Kembali</span><span>${escapeHtml(formatRupiah(transaction.changeAmount))}</span></div>
+  </div>
+  ${transaction.notes ? `<div class="dash" style="font-size:12px;font-weight:700;">Catatan: ${escapeHtml(transaction.notes)}</div>` : ''}
+  <div class="dash" style="text-align:center;font-size:12px;font-weight:700;">
+    <div>Terima kasih atas kepercayaan Anda.</div>
+    <div>Barang yang sudah dibeli tidak dapat ditukar.</div>
+  </div>
+</body>
+</html>`;
+  };
+
+  const buildThermalTextReceipt = () => {
+    const line = '--------------------------------';
+    const rows = [
+      '         SUBUR MAKMUR',
+      '     Agriculture & Cattle',
+      `  ${branch?.name || transaction.branchName}`,
+      ...(branch?.phone ? [`  WA: ${branch.phone}`] : []),
+      line,
+      isPurchase ? '  NOTA KULAAN (STOK MASUK)' : '      NOTA PEMBELIAN',
+      ...(isVoided ? ['  *** VOID / DIBATALKAN ***', `Alasan: ${transaction.voidReason || '-'}`] : []),
+      line,
+      `No   : ${transaction.invoiceNumber}`,
+      `Tgl  : ${formatDateTime(transaction.createdAt)}`,
+      `Kasir: ${transaction.cashierName}`,
+      `${isPurchase ? 'Supp ' : 'Plg  '}: ${transaction.counterpartyName || 'Umum'}`,
+      line,
+      ...(transaction.items || []).map(
+        (i) => `${i.name}\n  ${i.qty} x ${formatRupiah(i.unitPrice)} = ${formatRupiah(i.subtotal)}`
+      ),
+      line,
+      `TOTAL   : ${formatRupiah(transaction.total)}`,
+      `Bayar   : ${formatRupiah(transaction.paidAmount)} (${transaction.paymentMethod})`,
+      `Kembali : ${formatRupiah(transaction.changeAmount)}`,
+      line,
+      'Terima kasih atas kepercayaan Anda!',
+      '\n\n',
+    ];
+    return rows.join('\n');
+  };
+
   const handlePrint = () => {
+    if (window.AndroidNative?.printReceipt) {
+      window.AndroidNative.printReceipt(buildAndroidPrintHtml(), transaction.invoiceNumber);
+      return;
+    }
     window.print();
+  };
+
+  const handleThermalPrint = async () => {
+    const text = buildThermalTextReceipt();
+    if (window.AndroidNative?.printViaRawBt) {
+      const ok = window.AndroidNative.printViaRawBt(text);
+      if (!ok) {
+        try {
+          await navigator.clipboard?.writeText(text);
+          alert(
+            'Aplikasi printer thermal RawBT belum terpasang di HP ini. Teks struk sudah disalin — pasang RawBT dari Play Store untuk cetak langsung ke printer Bluetooth 58mm.'
+          );
+        } catch {
+          alert('Pasang aplikasi RawBT di Play Store untuk cetak langsung ke printer Bluetooth 58mm.');
+        }
+      }
+      return;
+    }
+    window.location.href = `rawbt:${encodeURIComponent(text)}`;
   };
 
   const handleShareWhatsApp = () => {
@@ -406,14 +546,22 @@ export default function ReceiptModal({ transaction, branch, onClose, onVoidTrans
             )}
             <button
               onClick={handleShareWhatsApp}
-              className="flex-1 py-3 px-4 bg-emerald-50 hover:bg-emerald-100 active:scale-[0.99] text-emerald-800 font-extrabold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition"
+              className="flex-1 py-3 px-3 bg-emerald-50 hover:bg-emerald-100 active:scale-[0.99] text-emerald-800 font-extrabold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"
             >
               <Share2 className="w-4 h-4" />
-              Kirim WA
+              WA
+            </button>
+            <button
+              onClick={handleThermalPrint}
+              title="Cetak langsung ke printer Bluetooth 58mm via RawBT"
+              className="py-3 px-3 bg-amber-50 hover:bg-amber-100 active:scale-[0.99] text-amber-900 font-extrabold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 border border-amber-200 transition"
+            >
+              <Bluetooth className="w-4 h-4" />
+              Thermal BT
             </button>
             <button
               onClick={handlePrint}
-              className="flex-1 py-3 px-4 bg-agri-700 hover:bg-agri-800 active:scale-[0.99] text-white font-extrabold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition"
+              className="flex-1 py-3 px-3 bg-agri-700 hover:bg-agri-800 active:scale-[0.99] text-white font-extrabold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition"
             >
               <Printer className="w-4 h-4" />
               Print Nota

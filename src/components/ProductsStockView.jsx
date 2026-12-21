@@ -197,10 +197,12 @@ export default function ProductsStockView({
     if (found) {
       setSearch(found.barcode);
       setDetailProduct(found);
-    } else {
+    } else if (role === 'owner') {
       if (window.confirm(`Barcode "${code}" belum terdaftar. Tambah sebagai produk baru?`)) {
         openNewProductForm(code);
       }
+    } else {
+      alert(`Barcode "${code}" belum terdaftar. Hubungi Owner untuk menambah produk baru.`);
     }
   };
 
@@ -296,21 +298,23 @@ export default function ProductsStockView({
 
           <div className="flex flex-wrap items-center gap-2">
             {role === 'owner' && (
-              <button
-                onClick={() => setCategoryModalOpen(true)}
-                className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
-              >
-                <FolderPlus className="w-4 h-4" />
-                Tambah Kategori
-              </button>
+              <>
+                <button
+                  onClick={() => setCategoryModalOpen(true)}
+                  className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+                >
+                  <FolderPlus className="w-4 h-4" />
+                  Tambah Kategori
+                </button>
+                <button
+                  onClick={() => openNewProductForm()}
+                  className="hidden sm:inline-flex px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs items-center gap-1.5 shadow-sm"
+                >
+                  <Plus className="w-4 h-4" />
+                  Tambah Produk Baru
+                </button>
+              </>
             )}
-            <button
-              onClick={() => openNewProductForm()}
-              className="hidden sm:inline-flex px-4 py-2 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-xl text-xs items-center gap-1.5 shadow-sm"
-            >
-              <Plus className="w-4 h-4" />
-              Tambah Produk Baru
-            </button>
           </div>
         </div>
 
@@ -386,28 +390,34 @@ export default function ProductsStockView({
                         {p.barcode} • {getCategoryLabel(p.category, customCategories)}
                       </p>
                     </div>
-                    <div
-                      className="flex items-center gap-1 shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        onClick={() => openEditForm(p)}
-                        className="px-2.5 py-1.5 bg-gray-100 hover:bg-agri-100 text-gray-700 rounded-lg text-[11px] font-bold"
+                    {role === 'owner' && (
+                      <div
+                        className="flex items-center gap-1 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDeleteClick(p)}
-                        className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg"
-                        title="Hapus Produk"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                        <button
+                          onClick={() => openEditForm(p)}
+                          className="px-2.5 py-1.5 bg-gray-100 hover:bg-agri-100 text-gray-700 rounded-lg text-[11px] font-bold"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteClick(p)}
+                          className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg"
+                          title="Hapus Produk"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Detail Harga: Harga Eceran, Harga Tengkulak, Harga Beli (Supplier) */}
-                  <div className="grid grid-cols-3 gap-1.5 bg-gray-50 p-2 rounded-xl border border-gray-100 text-[10px]">
+                  {/* Detail Harga: Kasir hanya melihat Harga Eceran & Harga Tengkulak; Owner melihat Harga Beli juga */}
+                  <div
+                    className={`grid gap-1.5 bg-gray-50 p-2 rounded-xl border border-gray-100 text-[10px] ${
+                      role === 'owner' ? 'grid-cols-3' : 'grid-cols-2'
+                    }`}
+                  >
                     <div>
                       <span className="text-gray-400 block">Harga Eceran</span>
                       <span className="font-extrabold text-agri-700">
@@ -420,12 +430,14 @@ export default function ProductsStockView({
                         {formatRupiah(p.priceWholesale)}
                       </span>
                     </div>
-                    <div>
-                      <span className="text-gray-400 block">Harga Beli</span>
-                      <span className="font-bold text-gray-600">
-                        {formatRupiah(p.priceModal)}
-                      </span>
-                    </div>
+                    {role === 'owner' && (
+                      <div>
+                        <span className="text-gray-400 block">Harga Beli</span>
+                        <span className="font-bold text-gray-600">
+                          {formatRupiah(p.priceModal)}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
@@ -437,12 +449,14 @@ export default function ProductsStockView({
                       className="inline-flex items-center gap-1.5"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        onClick={() => onAdjustStock(p.id, Math.max(0, stock - 1))}
-                        className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-xs"
-                      >
-                        -
-                      </button>
+                      {role === 'owner' && (
+                        <button
+                          onClick={() => onAdjustStock(p.id, Math.max(0, stock - 1))}
+                          className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-xs"
+                        >
+                          -
+                        </button>
+                      )}
                       <span
                         className={`min-w-[34px] text-center px-2 py-0.5 rounded-full font-extrabold text-[11px] ${
                           stock <= 0
@@ -454,12 +468,14 @@ export default function ProductsStockView({
                       >
                         {stock}
                       </span>
-                      <button
-                        onClick={() => onAdjustStock(p.id, stock + 1)}
-                        className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-xs"
-                      >
-                        +
-                      </button>
+                      {role === 'owner' && (
+                        <button
+                          onClick={() => onAdjustStock(p.id, stock + 1)}
+                          className="w-7 h-7 rounded-lg bg-gray-100 font-bold text-xs"
+                        >
+                          +
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -476,9 +492,11 @@ export default function ProductsStockView({
                 <th className="px-4 py-3">Barcode</th>
                 <th className="px-4 py-3 text-right">Harga Eceran</th>
                 <th className="px-4 py-3 text-right">Harga Tengkulak</th>
-                <th className="px-4 py-3 text-right">Harga Beli (Supplier)</th>
+                {role === 'owner' && (
+                  <th className="px-4 py-3 text-right">Harga Beli (Supplier)</th>
+                )}
                 <th className="px-4 py-3 text-center">Stok ({activeBranch.name})</th>
-                <th className="px-4 py-3 text-center">Aksi</th>
+                {role === 'owner' && <th className="px-4 py-3 text-center">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -515,20 +533,24 @@ export default function ProductsStockView({
                     <td className="px-4 py-2.5 text-right font-bold text-gray-900">
                       {formatRupiah(p.priceWholesale)}
                     </td>
-                    <td className="px-4 py-2.5 text-right text-gray-600 font-semibold">
-                      {formatRupiah(p.priceModal)}
-                    </td>
+                    {role === 'owner' && (
+                      <td className="px-4 py-2.5 text-right text-gray-600 font-semibold">
+                        {formatRupiah(p.priceModal)}
+                      </td>
+                    )}
                     <td
                       className="px-4 py-2.5 text-center"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="inline-flex items-center gap-1.5">
-                        <button
-                          onClick={() => onAdjustStock(p.id, Math.max(0, stock - 1))}
-                          className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 font-bold"
-                        >
-                          -
-                        </button>
+                        {role === 'owner' && (
+                          <button
+                            onClick={() => onAdjustStock(p.id, Math.max(0, stock - 1))}
+                            className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 font-bold"
+                          >
+                            -
+                          </button>
+                        )}
                         <span
                           className={`min-w-[36px] px-2 py-0.5 rounded-full font-extrabold text-[11px] ${
                             stock <= 0
@@ -540,36 +562,40 @@ export default function ProductsStockView({
                         >
                           {stock}
                         </span>
-                        <button
-                          onClick={() => onAdjustStock(p.id, stock + 1)}
-                          className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 font-bold"
-                        >
-                          +
-                        </button>
+                        {role === 'owner' && (
+                          <button
+                            onClick={() => onAdjustStock(p.id, stock + 1)}
+                            className="w-6 h-6 rounded bg-gray-100 hover:bg-gray-200 font-bold"
+                          >
+                            +
+                          </button>
+                        )}
                       </div>
                     </td>
-                    <td
-                      className="px-4 py-2.5 text-center"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          onClick={() => openEditForm(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 hover:bg-agri-100 text-gray-700 hover:text-agri-800 rounded-lg font-semibold"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeleteClick(p)}
-                          className="inline-flex items-center gap-1 px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg font-semibold"
-                          title="Hapus Produk"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Hapus
-                        </button>
-                      </div>
-                    </td>
+                    {role === 'owner' && (
+                      <td
+                        className="px-4 py-2.5 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => openEditForm(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 hover:bg-agri-100 text-gray-700 hover:text-agri-800 rounded-lg font-semibold"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => handleDeleteClick(p)}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg font-semibold"
+                            title="Hapus Produk"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Hapus
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -578,15 +604,17 @@ export default function ProductsStockView({
         </div>
       </div>
 
-      {/* Lingkaran Hijau Tambah Barang di Pojok Kanan Bawah (Floating Action Button) */}
-      <button
-        onClick={() => openNewProductForm()}
-        aria-label="Tambah Produk Baru"
-        title="Tambah Produk Baru"
-        className="fixed bottom-20 right-4 md:bottom-7 md:right-7 z-30 w-14 h-14 rounded-full bg-agri-700 hover:bg-agri-800 active:scale-95 text-white shadow-xl shadow-agri-900/25 border-2 border-white flex items-center justify-center transition"
-      >
-        <Plus className="w-7 h-7 stroke-[2.5]" />
-      </button>
+      {/* Lingkaran Hijau Tambah Barang di Pojok Kanan Bawah (Khusus Owner) */}
+      {role === 'owner' && (
+        <button
+          onClick={() => openNewProductForm()}
+          aria-label="Tambah Produk Baru"
+          title="Tambah Produk Baru"
+          className="fixed bottom-20 right-4 md:bottom-7 md:right-7 z-30 w-14 h-14 rounded-full bg-agri-700 hover:bg-agri-800 active:scale-95 text-white shadow-xl shadow-agri-900/25 border-2 border-white flex items-center justify-center transition"
+        >
+          <Plus className="w-7 h-7 stroke-[2.5]" />
+        </button>
+      )}
 
       {/* Bottom Sheet Detail Produk (Persis aplikasi Om Andri sebelumnya: Foto, Kategori, Stok, 3 Harga, Deskripsi, Edit & Hapus) */}
       {detailProduct && (
@@ -675,14 +703,16 @@ export default function ProductsStockView({
                       {formatRupiah(detailProduct.priceWholesale)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-gray-500">
-                      Harga Beli (Supplier)
-                    </span>
-                    <span className="text-sm font-bold text-gray-700">
-                      {formatRupiah(detailProduct.priceModal)}
-                    </span>
-                  </div>
+                  {role === 'owner' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-gray-500">
+                        Harga Beli (Supplier)
+                      </span>
+                      <span className="text-sm font-bold text-gray-700">
+                        {formatRupiah(detailProduct.priceModal)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -694,36 +724,46 @@ export default function ProductsStockView({
                 <div className="p-3.5 rounded-2xl bg-[#f3f6f1] border border-gray-200 text-xs sm:text-sm text-gray-700 leading-relaxed whitespace-pre-line">
                   {detailProduct.description?.trim()
                     ? detailProduct.description
-                    : 'Belum ada deskripsi produk. Ketuk Edit Produk untuk menambahkan deskripsi.'}
+                    : 'Belum ada deskripsi produk.'}
                 </div>
               </div>
 
-              {/* Tombol Edit Produk & Hapus */}
-              <div className="grid grid-cols-2 gap-3 pt-1">
+              {/* Tombol Edit Produk & Hapus (Khusus Owner) */}
+              {role === 'owner' ? (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openEditForm(detailProduct)}
+                    className="py-3 px-4 rounded-2xl border-2 border-agri-700 bg-white hover:bg-agri-50 text-agri-800 font-extrabold text-sm flex items-center justify-center gap-2 transition"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                    <span>Edit Produk</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteClick(detailProduct)}
+                    className="py-3 px-4 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Hapus</span>
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => openEditForm(detailProduct)}
-                  className="py-3 px-4 rounded-2xl border-2 border-agri-700 bg-white hover:bg-agri-50 text-agri-800 font-extrabold text-sm flex items-center justify-center gap-2 transition"
+                  onClick={() => setDetailProduct(null)}
+                  className="w-full py-3 px-4 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-800 font-extrabold text-sm transition"
                 >
-                  <Edit3 className="w-4 h-4" />
-                  <span>Edit Produk</span>
+                  Tutup
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteClick(detailProduct)}
-                  className="py-3 px-4 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Hapus</span>
-                </button>
-              </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal Tambah / Edit Produk — Simpel seperti aplikasi Om Andri sebelumnya */}
-      {editingProduct && (
+      {/* Modal Tambah / Edit Produk — Khusus Owner */}
+      {editingProduct && role === 'owner' && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="bg-[#f7f8f5] rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[94vh] flex flex-col">
             {/* Header Simpel */}
