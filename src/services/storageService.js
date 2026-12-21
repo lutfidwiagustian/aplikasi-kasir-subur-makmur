@@ -62,6 +62,10 @@ export function normalizeSupabaseUrl(rawUrl) {
   }
 }
 
+export function hasBuiltInCloudConfig() {
+  return Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
+}
+
 export function getCloudConfig() {
   const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
   const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
@@ -463,6 +467,23 @@ export async function syncProductToCloud(product, branchStocksEntries = [], bran
   } catch (err) {
     console.warn('Cloud sync product warning:', err);
     return { ok: false, error: err?.message || 'Gagal sinkron produk ke Cloud' };
+  }
+}
+
+export async function deleteProductFromCloud(productId) {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, skipped: true };
+  try {
+    await client.from('branch_stocks').delete().eq('product_id', Number(productId));
+    const { error: prodErr } = await client
+      .from('products')
+      .delete()
+      .eq('id', Number(productId));
+    if (prodErr) throw prodErr;
+    return { ok: true };
+  } catch (err) {
+    console.warn('Cloud delete product warning:', err);
+    return { ok: false, error: err?.message || 'Gagal menghapus produk di Cloud' };
   }
 }
 

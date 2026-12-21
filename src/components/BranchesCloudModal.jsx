@@ -11,7 +11,7 @@ import {
   Lock,
   RotateCcw,
 } from 'lucide-react';
-import { normalizeSupabaseUrl } from '../services/storageService';
+import { normalizeSupabaseUrl, hasBuiltInCloudConfig } from '../services/storageService';
 
 export default function BranchesCloudModal({
   isOpen,
@@ -306,6 +306,12 @@ export default function BranchesCloudModal({
                 {syncStatus === 'connected' ? 'Terhubung Cloud' : 'Mode Lokal Browser'}
               </span>
             </div>
+
+            {hasBuiltInCloudConfig() && (
+              <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] font-semibold text-emerald-800">
+                API Supabase sudah tertanam langsung di aplikasi ini (otomatis terhubung di perangkat baru).
+              </div>
+            )}
 
             {isOwner ? (
               <form onSubmit={handleSaveCloud} className="space-y-2.5">

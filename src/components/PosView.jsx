@@ -393,7 +393,7 @@ export default function PosView({
                     >
                       <option value="retail">Eceran ({formatRupiah(item.priceRetail)})</option>
                       <option value="wholesale">
-                        Tengkulak ({formatRupiah(item.priceWholesale)})
+                        Kulak / Ambil ({formatRupiah(item.priceWholesale)})
                       </option>
                     </select>
                   ) : (
@@ -571,7 +571,7 @@ export default function PosView({
                   className="px-3 py-2 bg-agri-50 border border-agri-200 rounded-xl font-bold text-agri-800 outline-none"
                 >
                   <option value="retail">Harga Eceran</option>
-                  <option value="wholesale">Harga Tengkulak</option>
+                  <option value="wholesale">Harga Kulak / Pengambilan</option>
                 </select>
               </div>
             )}

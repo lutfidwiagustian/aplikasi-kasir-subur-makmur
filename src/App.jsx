@@ -25,6 +25,7 @@ import {
   syncAuthConfigToCloud,
   syncBranchToCloud,
   syncProductToCloud,
+  deleteProductFromCloud,
   syncTransactionToCloud,
   clearAllTransactionsInCloud,
   loadCustomCategories,
@@ -269,6 +270,26 @@ export default function App() {
     });
   };
 
+  const handleDeleteProduct = (productId) => {
+    const nextProducts = state.products.filter((p) => p.id !== productId);
+    const nextStocks = { ...state.stocks };
+    Object.keys(nextStocks).forEach((key) => {
+      if (key.endsWith(`_${productId}`)) {
+        delete nextStocks[key];
+      }
+    });
+    setState((prev) => ({
+      ...prev,
+      products: nextProducts,
+      stocks: nextStocks,
+    }));
+    deleteProductFromCloud(productId).then((res) => {
+      if (res && !res.ok && !res.skipped) {
+        setCloudNotice(`Produk terhapus lokal, tapi gagal hapus di Cloud: ${res.error}`);
+      }
+    });
+  };
+
   const handleAdjustStock = (productId, newStockVal) => {
     const key = `${activeBranch.id}_${productId}`;
     const val = Math.max(0, Number(newStockVal) || 0);
@@ -471,6 +492,7 @@ export default function App() {
               onAddCustomCategory={handleAddCustomCategory}
               onDeleteCustomCategory={handleDeleteCustomCategory}
               onSaveProduct={handleSaveProduct}
+              onDeleteProduct={handleDeleteProduct}
               onAdjustStock={handleAdjustStock}
             />
           )}
