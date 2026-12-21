@@ -4,6 +4,8 @@ import {
   BarChart3,
   Boxes,
   Building2,
+  Cloud,
+  CloudOff,
   LogOut,
   ShieldCheck,
   UserCheck,
@@ -15,7 +17,9 @@ import {
   loadSession,
   pullAuthConfigFromCloud,
   pullFromCloud,
+  pushAllToCloud,
   saveAuthConfig,
+  saveCloudConfig,
   saveLocalState,
   saveSession,
   syncAuthConfigToCloud,
@@ -48,7 +52,7 @@ export default function App() {
   const [authConfig, setAuthConfig] = useState(() => loadAuthConfig());
   const [customCategories, setCustomCategories] = useState(() => loadCustomCategories());
   const [expenses, setExpenses] = useState(() => loadExpenses());
-  const [cloudConfig] = useState(() => getCloudConfig());
+  const [cloudConfig, setCloudConfig] = useState(() => getCloudConfig());
   const [activeReceipt, setActiveReceipt] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cloudNotice, setCloudNotice] = useState('');
@@ -78,7 +82,14 @@ export default function App() {
       if (cloudExps) setExpenses(cloudExps);
       setCloudNotice('');
     } catch (err) {
-      setCloudNotice(`Sinkron Cloud gagal: ${err?.message || 'Periksa koneksi / SQL schema'}`);
+      const msg = err?.message || '';
+      if (/failed to fetch/i.test(msg)) {
+        setCloudNotice(
+          'Gagal terhubung ke Cloud (periksa internet atau cek status project Supabase di supabase.com — mungkin ter-pause/terhapus). Data tetap aman di perangkat ini.'
+        );
+      } else {
+        setCloudNotice(`Sinkron Cloud gagal: ${msg || 'Periksa koneksi / SQL schema'}`);
+      }
     }
   };
 
@@ -446,10 +457,22 @@ export default function App() {
               <button
                 onClick={() => setSettingsOpen(true)}
                 className="px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-xs font-bold flex items-center gap-1.5 transition"
-                title="Pengaturan Cabang & Akun"
+                title={
+                  session.role === 'owner'
+                    ? 'Pengaturan Cabang, Password & Cloud'
+                    : 'Pilih Cabang'
+                }
               >
                 <Building2 className="w-4 h-4 text-amber-300" />
-                <span className="hidden sm:inline">Cabang</span>
+                <span className="hidden sm:inline">
+                  {session.role === 'owner' ? 'Cabang & Cloud' : 'Cabang'}
+                </span>
+                {session.role === 'owner' &&
+                  (isCloudConnected ? (
+                    <Cloud className="w-4 h-4 text-emerald-400" />
+                  ) : (
+                    <CloudOff className="w-4 h-4 text-gray-300" />
+                  ))}
               </button>
 
               <button
@@ -570,6 +593,46 @@ export default function App() {
           activeBranchId={activeBranch.id}
           onSelectBranch={(branchId) => setSession((prev) => ({ ...prev, branchId }))}
           onAddBranch={handleAddBranch}
+          cloudConfig={cloudConfig}
+          onSaveCloudConfig={async (cfg) => {
+            const cleanCfg = saveCloudConfig(cfg);
+            setCloudConfig(cleanCfg);
+            if (cleanCfg.url && cleanCfg.anonKey) {
+              const [cloudData, cloudAuth, cloudCats, cloudExps] = await Promise.all([
+                pullFromCloud(),
+                pullAuthConfigFromCloud(),
+                pullCustomCategoriesFromCloud(),
+                pullExpensesFromCloud(),
+              ]);
+              setState(cloudData);
+              if (cloudAuth) setAuthConfig(cloudAuth);
+              if (cloudCats) setCustomCategories(cloudCats);
+              if (cloudExps) setExpenses(cloudExps);
+              setCloudNotice('');
+            }
+          }}
+          onPushCloud={async () => {
+            await pushAllToCloud(state);
+            await Promise.all([
+              syncCustomCategoriesToCloud(customCategories),
+              syncExpensesToCloud(expenses),
+              syncAuthConfigToCloud(authConfig),
+            ]);
+          }}
+          onPullCloud={async () => {
+            const [data, cloudAuth, cloudCats, cloudExps] = await Promise.all([
+              pullFromCloud(),
+              pullAuthConfigFromCloud(),
+              pullCustomCategoriesFromCloud(),
+              pullExpensesFromCloud(),
+            ]);
+            setState(data);
+            if (cloudAuth) setAuthConfig(cloudAuth);
+            if (cloudCats) setCustomCategories(cloudCats);
+            if (cloudExps) setExpenses(cloudExps);
+            setCloudNotice('');
+          }}
+          syncStatus={isCloudConnected ? 'connected' : 'local'}
           authConfig={authConfig}
           onSaveAuthConfig={handleSaveAuthConfig}
           onResetReports={async () => {
