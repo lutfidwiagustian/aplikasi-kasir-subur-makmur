@@ -24,6 +24,7 @@ import {
   saveSession,
   syncAuthConfigToCloud,
   syncBranchToCloud,
+  deleteBranchFromCloud,
   syncProductToCloud,
   deleteProductFromCloud,
   syncTransactionToCloud,
@@ -333,6 +334,50 @@ export default function App() {
     syncBranchToCloud(newBranch);
   };
 
+  const handleDeleteBranch = (branchId) => {
+    if (state.branches.length <= 1) return;
+    const remaining = state.branches.filter((b) => b.id !== branchId);
+    if (!remaining.length) return;
+
+    const nextStocks = { ...state.stocks };
+    const prefix = `${branchId}_`;
+    Object.keys(nextStocks).forEach((key) => {
+      if (key.startsWith(prefix)) {
+        delete nextStocks[key];
+      }
+    });
+
+    setState((prev) => ({
+      ...prev,
+      branches: prev.branches.filter((b) => b.id !== branchId),
+      stocks: nextStocks,
+    }));
+
+    if (session.branchId === branchId) {
+      setSession((prev) => ({ ...prev, branchId: remaining[0].id }));
+    }
+
+    deleteBranchFromCloud(branchId);
+  };
+
+  const handleUpdateBranch = ({ id, name, address, phone }) => {
+    let updatedBranch = null;
+    setState((prev) => {
+      const nextBranches = prev.branches.map((b) => {
+        if (b.id !== id) return b;
+        updatedBranch = { ...b, name, address, phone };
+        return updatedBranch;
+      });
+      return {
+        ...prev,
+        branches: nextBranches,
+      };
+    });
+    if (updatedBranch) {
+      syncBranchToCloud(updatedBranch);
+    }
+  };
+
   const handleAddCustomCategory = ({ label, emoji, parent }) => {
     const slug = label
       .toLowerCase()
@@ -593,6 +638,8 @@ export default function App() {
           activeBranchId={activeBranch.id}
           onSelectBranch={(branchId) => setSession((prev) => ({ ...prev, branchId }))}
           onAddBranch={handleAddBranch}
+          onUpdateBranch={handleUpdateBranch}
+          onDeleteBranch={handleDeleteBranch}
           cloudConfig={cloudConfig}
           onSaveCloudConfig={async (cfg) => {
             const cleanCfg = saveCloudConfig(cfg);

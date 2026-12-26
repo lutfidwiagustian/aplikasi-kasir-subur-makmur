@@ -640,3 +640,17 @@ export async function syncBranchToCloud(branch) {
     return { ok: false, error: err?.message || 'Gagal sinkron cabang' };
   }
 }
+
+export async function deleteBranchFromCloud(branchId) {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, skipped: true };
+  try {
+    await client.from('branch_stocks').delete().eq('branch_id', branchId);
+    const { error } = await client.from('branches').delete().eq('id', branchId);
+    if (error) throw error;
+    return { ok: true };
+  } catch (err) {
+    console.warn('Cloud delete branch warning:', err);
+    return { ok: false, error: err?.message || 'Gagal menghapus cabang di Cloud' };
+  }
+}

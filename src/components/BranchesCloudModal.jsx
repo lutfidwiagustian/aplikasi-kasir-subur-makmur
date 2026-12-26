@@ -12,6 +12,8 @@ import {
   RotateCcw,
   Eye,
   EyeOff,
+  Trash2,
+  Pencil,
 } from 'lucide-react';
 import { normalizeSupabaseUrl } from '../services/storageService';
 
@@ -23,6 +25,8 @@ export default function BranchesCloudModal({
   activeBranchId,
   onSelectBranch,
   onAddBranch,
+  onUpdateBranch,
+  onDeleteBranch,
   cloudConfig,
   onSaveCloudConfig,
   onPushCloud,
@@ -35,6 +39,10 @@ export default function BranchesCloudModal({
   const [branchName, setBranchName] = useState('');
   const [branchAddress, setBranchAddress] = useState('');
   const [branchPhone, setBranchPhone] = useState('');
+  const [editingBranchId, setEditingBranchId] = useState(null);
+  const [editBranchName, setEditBranchName] = useState('');
+  const [editBranchAddress, setEditBranchAddress] = useState('');
+  const [editBranchPhone, setEditBranchPhone] = useState('');
   const [url, setUrl] = useState(cloudConfig?.url || '');
   const [anonKey, setAnonKey] = useState(cloudConfig?.anonKey || '');
   const [showKey, setShowKey] = useState(false);
@@ -52,6 +60,7 @@ export default function BranchesCloudModal({
     setCashierName(authConfig?.cashierName || 'Kasir Toko');
     setOwnerPassword(authConfig?.ownerPassword || '');
     setCashierPassword(authConfig?.cashierPassword || '');
+    setEditingBranchId(null);
     setMsg('');
   }, [isOpen, cloudConfig, authConfig]);
 
@@ -72,6 +81,26 @@ export default function BranchesCloudModal({
     setBranchAddress('');
     setBranchPhone('');
     setMsg('Cabang baru berhasil ditambahkan! Seluruh katalog produk otomatis tersedia di cabang ini.');
+  };
+
+  const startEditBranch = (branch) => {
+    setEditingBranchId(branch.id);
+    setEditBranchName(branch.name || '');
+    setEditBranchAddress(branch.address || '');
+    setEditBranchPhone(branch.phone || '');
+  };
+
+  const handleSaveEditBranch = (e) => {
+    e.preventDefault();
+    if (!editingBranchId || !editBranchName.trim() || !onUpdateBranch) return;
+    onUpdateBranch({
+      id: editingBranchId,
+      name: editBranchName.trim(),
+      address: editBranchAddress.trim(),
+      phone: editBranchPhone.trim(),
+    });
+    setEditingBranchId(null);
+    setMsg('Data cabang berhasil diperbarui.');
   };
 
   const handleSaveCloud = async (e) => {
@@ -138,27 +167,121 @@ export default function BranchesCloudModal({
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {branches.map((b) => (
-                <button
-                  key={b.id}
-                  onClick={() => onSelectBranch(b.id)}
-                  className={`p-3 rounded-xl border text-left transition ${
-                    b.id === activeBranchId
-                      ? 'bg-agri-50 border-agri-600 ring-1 ring-agri-600'
-                      : 'bg-gray-50 border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-gray-900">{b.name}</span>
-                    {b.id === activeBranchId && (
-                      <span className="px-2 py-0.5 bg-agri-700 text-white rounded-full text-[10px] font-bold">
-                        Aktif
-                      </span>
+              {branches.map((b) =>
+                editingBranchId === b.id ? (
+                  <form
+                    key={b.id}
+                    onSubmit={handleSaveEditBranch}
+                    className="p-3 rounded-xl border border-amber-400 bg-amber-50/70 space-y-2"
+                  >
+                    <p className="text-[11px] font-bold text-amber-900">Edit Cabang</p>
+                    <input
+                      type="text"
+                      required
+                      value={editBranchName}
+                      onChange={(e) => setEditBranchName(e.target.value)}
+                      placeholder="Nama Cabang"
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg bg-white outline-none text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={editBranchAddress}
+                      onChange={(e) => setEditBranchAddress(e.target.value)}
+                      placeholder="Alamat singkat"
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg bg-white outline-none text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={editBranchPhone}
+                      onChange={(e) => setEditBranchPhone(e.target.value)}
+                      placeholder="No. Telp / WA"
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg bg-white outline-none text-xs"
+                    />
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 bg-agri-700 hover:bg-agri-800 text-white font-bold rounded-lg text-[11px]"
+                      >
+                        Simpan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingBranchId(null)}
+                        className="px-3 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold rounded-lg text-[11px]"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div
+                    key={b.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onSelectBranch(b.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectBranch(b.id);
+                      }
+                    }}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      b.id === activeBranchId
+                        ? 'bg-agri-50 border-agri-600 ring-1 ring-agri-600'
+                        : 'bg-gray-50 border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold text-gray-900">{b.name}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {b.id === activeBranchId && (
+                          <span className="px-2 py-0.5 bg-agri-700 text-white rounded-full text-[10px] font-bold">
+                            Aktif
+                          </span>
+                        )}
+                        {isOwner && onUpdateBranch && (
+                          <button
+                            type="button"
+                            title={`Edit cabang ${b.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startEditBranch(b);
+                            }}
+                            className="p-1 rounded-lg text-gray-500 hover:text-agri-700 hover:bg-agri-50 transition"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {isOwner && branches.length > 1 && onDeleteBranch && (
+                          <button
+                            type="button"
+                            title={`Hapus cabang ${b.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (
+                                !window.confirm(
+                                  `Hapus cabang "${b.name}"? Data stok di cabang ini akan dihapus, sedangkan riwayat transaksi lama tetap tersimpan.`
+                                )
+                              ) {
+                                return;
+                              }
+                              onDeleteBranch(b.id);
+                              setMsg(`Cabang "${b.name}" berhasil dihapus.`);
+                            }}
+                            className="p-1 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-gray-500 mt-0.5">{b.address || 'Alamat belum diisi'}</p>
+                    {b.phone && (
+                      <p className="text-[11px] text-gray-600 mt-0.5 font-medium">Telp: {b.phone}</p>
                     )}
                   </div>
-                  <p className="text-[11px] text-gray-500 mt-0.5">{b.address || 'Alamat belum diisi'}</p>
-                </button>
-              ))}
+                )
+              )}
             </div>
 
             {isOwner && (
