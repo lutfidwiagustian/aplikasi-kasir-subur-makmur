@@ -645,7 +645,19 @@ export async function deleteBranchFromCloud(branchId) {
   const client = getSupabaseClient();
   if (!client) return { ok: false, skipped: true };
   try {
-    await client.from('branch_stocks').delete().eq('branch_id', branchId);
+    // Lepaskan relasi branch_id di transactions agar riwayat transaksi tetap tersimpan tanpa melanggar foreign key
+    const { error: txErr } = await client
+      .from('transactions')
+      .update({ branch_id: null })
+      .eq('branch_id', branchId);
+    if (txErr) throw txErr;
+
+    const { error: stockErr } = await client
+      .from('branch_stocks')
+      .delete()
+      .eq('branch_id', branchId);
+    if (stockErr) throw stockErr;
+
     const { error } = await client.from('branches').delete().eq('id', branchId);
     if (error) throw error;
     return { ok: true };

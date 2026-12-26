@@ -256,7 +256,7 @@ export default function BranchesCloudModal({
                           <button
                             type="button"
                             title={`Hapus cabang ${b.name}`}
-                            onClick={(e) => {
+                            onClick={async (e) => {
                               e.stopPropagation();
                               if (
                                 !window.confirm(
@@ -265,8 +265,12 @@ export default function BranchesCloudModal({
                               ) {
                                 return;
                               }
-                              onDeleteBranch(b.id);
-                              setMsg(`Cabang "${b.name}" berhasil dihapus.`);
+                              const res = await onDeleteBranch(b.id);
+                              if (res && !res.ok) {
+                                setMsg(`Gagal menghapus cabang "${b.name}": ${res.error || 'Terjadi kesalahan.'}`);
+                              } else {
+                                setMsg(`Cabang "${b.name}" berhasil dihapus.`);
+                              }
                             }}
                             className="p-1 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition"
                           >

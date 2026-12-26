@@ -334,10 +334,19 @@ export default function App() {
     syncBranchToCloud(newBranch);
   };
 
-  const handleDeleteBranch = (branchId) => {
-    if (state.branches.length <= 1) return;
+  const handleDeleteBranch = async (branchId) => {
+    if (state.branches.length <= 1) {
+      return { ok: false, error: 'Minimal harus ada 1 cabang aktif.' };
+    }
     const remaining = state.branches.filter((b) => b.id !== branchId);
-    if (!remaining.length) return;
+    if (!remaining.length) {
+      return { ok: false, error: 'Minimal harus ada 1 cabang aktif.' };
+    }
+
+    const cloudRes = await deleteBranchFromCloud(branchId);
+    if (!cloudRes.ok && !cloudRes.skipped) {
+      return cloudRes;
+    }
 
     const nextStocks = { ...state.stocks };
     const prefix = `${branchId}_`;
@@ -357,7 +366,7 @@ export default function App() {
       setSession((prev) => ({ ...prev, branchId: remaining[0].id }));
     }
 
-    deleteBranchFromCloud(branchId);
+    return { ok: true };
   };
 
   const handleUpdateBranch = ({ id, name, address, phone }) => {

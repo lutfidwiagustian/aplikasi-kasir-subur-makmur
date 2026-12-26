@@ -38,7 +38,7 @@ create table if not exists public.transactions (
   id text primary key,
   invoice_number text not null,
   type text not null check (type in ('sale', 'purchase')), -- 'sale' = Pembelian Biasa, 'purchase' = Nota Kulaan
-  branch_id text references public.branches(id),
+  branch_id text references public.branches(id) on delete set null,
   branch_name text not null,
   cashier_name text not null,
   counterparty_name text default '', -- Nama Pelanggan / Nama Supplier
