@@ -197,7 +197,7 @@ export const INITIAL_BRANCHES = [
     id: 'pusat',
     name: 'Subur Makmur Pusat',
     address: 'Sentra Tani & Peternakan Utama',
-    phone: '+62 812-8588-438',
+    phone: '0812-8588-438',
   },
 ];
 
